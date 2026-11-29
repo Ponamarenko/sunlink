@@ -8,6 +8,7 @@ import com.sunlink.svitgrid.data.dto.HistorySeriesDto
 import com.sunlink.svitgrid.data.dto.LiveDataFullMapper
 import com.sunlink.svitgrid.data.dto.InvertersDto
 import com.sunlink.svitgrid.data.dto.StatsSummaryDto
+import com.sunlink.svitgrid.data.dto.TelemetryFreshness
 import com.sunlink.svitgrid.data.dto.TelemetryFullDto
 import com.sunlink.svitgrid.data.dto.TelemetryQualityDto
 import com.sunlink.svitgrid.data.dto.VersionDto
@@ -32,7 +33,7 @@ class MainViewModel(private val repository: DataRepository) : ViewModel() {
 
     /** Данные старше этого возраста считаются застаревшими (stale). */
     companion object {
-        const val STALE_THRESHOLD_MS = 60_000L
+        const val STALE_THRESHOLD_MS = TelemetryFreshness.STALE_THRESHOLD_MS
     }
 
     private val _uiState = MutableStateFlow<InverterUiState>(InverterUiState.Loading)
@@ -472,17 +473,7 @@ class MainViewModel(private val repository: DataRepository) : ViewModel() {
         )
     }
 
-    private fun isStale(timestamp: String?): Boolean {
-        if (timestamp.isNullOrBlank()) return false
-        return try {
-            val normalized = if (timestamp.endsWith("Z")) timestamp else timestamp.replace("+00:00", "Z")
-            val instant = Instant.parse(normalized)
-            System.currentTimeMillis() - instant.toEpochMilli() > STALE_THRESHOLD_MS
-        } catch (e: Exception) {
-            // Неสามารถ розпарсити — не стверджуємо, що дані застарілі.
-            false
-        }
-    }
+    private fun isStale(timestamp: String?): Boolean = TelemetryFreshness.isStale(timestamp)
 
     override fun onCleared() {
         stopLiveUpdates()

@@ -15,26 +15,37 @@ object LiveDataFullMapper {
         }?.toMutableMap() ?: mutableMapOf()
 
         message.data.orEmpty().forEach { (parameter, measurement) ->
-            val target = WsToFullFieldMap[parameter] ?: return@forEach
-            val (category, field) = target.split('.', limit = 2)
-            val bucket = categories.getOrPut(category) { mutableMapOf() }
-            bucket[field] = MeasurementValueDto(
-                raw_value = measurement.raw_value,
-                normalized_value = measurement.normalized_value,
-                unit = measurement.unit,
-                confidence = measurement.confidence,
-                quality = measurement.quality,
-                address = measurement.address,
-                timestamp = measurement.timestamp
-            )
+            WsToFullFieldMap.targets(parameter).forEach { target ->
+                val (category, field) = target.split('.', limit = 2)
+                val bucket = categories.getOrPut(category) { mutableMapOf() }
+                bucket[field] = MeasurementValueDto(
+                    raw_value = measurement.raw_value,
+                    normalized_value = measurement.normalized_value,
+                    unit = measurement.unit,
+                    confidence = measurement.confidence,
+                    quality = measurement.quality,
+                    address = measurement.address,
+                    timestamp = measurement.timestamp,
+                    verification = measurement.verification
+                )
+            }
+        }
+
+        val updateTime = message.status?.last_update ?: message.timestamp
+        val stale = if (TelemetryFreshness.instantOf(updateTime) == null) {
+            // WS не несёт флага stale; если время не разобрано, сохраняем
+            // последнее известное состояние REST, а не выдумываем новое.
+            current?.stale ?: false
+        } else {
+            TelemetryFreshness.isStale(updateTime)
         }
 
         return TelemetryFullDto(
             source = message.status?.source ?: current?.source,
-            timestamp = message.status?.last_update ?: message.timestamp ?: current?.timestamp,
+            timestamp = updateTime ?: current?.timestamp,
             connection_status = message.status?.connection_status ?: current?.connection_status,
-            stale = current?.stale ?: false,
-            inverter_id = current?.inverter_id,
+            stale = stale,
+            inverter_id = message.status?.inverter_id ?: current?.inverter_id,
             categories = categories
         )
     }

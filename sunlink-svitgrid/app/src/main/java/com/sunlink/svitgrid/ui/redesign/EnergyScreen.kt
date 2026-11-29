@@ -91,6 +91,7 @@ private fun EnergyScreenContent(vm: MainViewModel, onNavigate: (String) -> Unit)
     val pvValue = pvItem?.normalized_value?.takeIf { isConfirmed(pvItem, stale) }?.toFloat()
     val loadValue = displayLoadPower(telemetryNumber(full, "load", "power"))
         ?.takeIf { isConfirmed(loadItem, stale) }
+    val gridItem = telemetryValue(full, "grid", "power")
     val batteryVoltage = telemetryNumber(full, "battery", "voltage")
     val batteryCurrent = telemetryNumber(full, "battery", "current")
 
@@ -111,7 +112,7 @@ private fun EnergyScreenContent(vm: MainViewModel, onNavigate: (String) -> Unit)
     ) {
         EnergyHeader(full?.timestamp, loading, onNavigate)
         CoverageCard(solarPct, pvValue, otherValue, loadValue)
-        FlowsCard(pvItem, loadItem, stale, pvValue, loadValue, batteryVoltage, batteryCurrent)
+        FlowsCard(pvItem, loadItem, gridItem, stale, pvValue, loadValue, batteryVoltage, batteryCurrent)
         DailyEnergyCard(full, onNavigate)
     }
 }
@@ -274,6 +275,7 @@ private fun CoverageLegend(dotColor: Color, label: String, value: Float?, valueC
 private fun FlowsCard(
     pvItem: com.sunlink.svitgrid.data.dto.MeasurementValueDto?,
     loadItem: com.sunlink.svitgrid.data.dto.MeasurementValueDto?,
+    gridItem: com.sunlink.svitgrid.data.dto.MeasurementValueDto?,
     stale: Boolean,
     pvValue: Float?,
     loadValue: Float?,
@@ -294,6 +296,8 @@ private fun FlowsCard(
 
         val pvOk = isConfirmed(pvItem, stale)
         val loadOk = isConfirmed(loadItem, stale)
+        val gridOk = isConfirmed(gridItem, stale)
+        val gridValue = gridItem?.normalized_value?.takeIf { gridOk }?.toFloat()
         FlowRow(
             icon = Icons.Default.SolarPower,
             iconBg = EnergySolarContainer,
@@ -339,11 +343,16 @@ private fun FlowsCard(
             iconBorder = colors.border,
             iconColor = colors.grid,
             title = "Мережа ↔ Інвертор",
-            status = "Телеметрія недоступна",
-            statusColor = colors.textSecondary,
-            value = "—",
+            status = when {
+                gridOk && gridValue != null && gridValue > 1f -> "Імпорт з мережі"
+                gridOk && gridValue != null && gridValue < -1f -> "Експорт у мережу"
+                gridOk -> "Баланс"
+                else -> "Телеметрія недоступна"
+            },
+            statusColor = if (gridOk) colors.battery else colors.textSecondary,
+            value = if (gridValue == null) "—" else "${gridValue.toInt()} W",
             valueStyle = EnergyTitleMd,
-            valueColor = colors.textSecondary,
+            valueColor = if (gridOk) colors.grid else colors.textSecondary,
             topPaddingOnly = true
         )
     }
@@ -402,15 +411,15 @@ private fun DailyEnergyCard(full: com.sunlink.svitgrid.data.dto.TelemetryFullDto
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 DailyTile("Генерація", telemetryNumber(full, "pv", "daily_energy"), colors.solar, "solar", onNavigate, Modifier.weight(1f))
-                DailyTile("Споживання", telemetryNumber(full, "load", "daily_energy"), colors.load, "load", onNavigate, Modifier.weight(1f))
+                DailyTile("Споживання", telemetryNumber(full, "load", "energy"), colors.load, "load", onNavigate, Modifier.weight(1f))
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 DailyTile("Заряджено", telemetryNumber(full, "battery", "daily_charge_energy"), colors.battery, "battery", onNavigate, Modifier.weight(1f))
                 DailyTile("Розряджено", telemetryNumber(full, "battery", "daily_discharge_energy"), colors.textPrimary, "battery", onNavigate, Modifier.weight(1f))
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                DailyTile("Імпорт з мережі", telemetryNumber(full, "grid", "daily_import_energy"), colors.gridImport, "grid", onNavigate, Modifier.weight(1f))
-                DailyTile("Експорт у мережу", telemetryNumber(full, "grid", "daily_export_energy"), colors.gridExport, "grid", onNavigate, Modifier.weight(1f))
+                DailyTile("Імпорт з мережі", telemetryNumber(full, "grid", "import_energy"), colors.gridImport, "grid", onNavigate, Modifier.weight(1f))
+                DailyTile("Експорт у мережу", telemetryNumber(full, "grid", "export_energy"), colors.gridExport, "grid", onNavigate, Modifier.weight(1f))
             }
         }
     }

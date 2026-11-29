@@ -10,7 +10,9 @@ data class MeasurementValueDto(
     val confidence: String? = null,
     val quality: String? = null,
     val address: Int? = null,
-    val timestamp: String? = null
+    val timestamp: String? = null,
+    /** Backend TelemetryValue.verification; сейчас всегда null, но поле контракта обязательно. */
+    val verification: String? = null
 )
 
 /** Полный снимок `/api/telemetry/full`. Отсутствующие значения остаются null. */

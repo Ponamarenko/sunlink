@@ -235,7 +235,7 @@ fun HomeScreen(
                 Spacer(Modifier.height(8.dp))
                 listOf(
                     "Генерація" to telemetryNumber(full, "pv", "daily_energy") to colors.solar,
-                    "Споживання" to telemetryNumber(full, "load", "daily_energy") to colors.load,
+                    "Споживання" to telemetryNumber(full, "load", "energy") to colors.load,
                     "Імпорт" to telemetryNumber(full, "grid", "import_energy") to colors.grid,
                     "Експорт" to telemetryNumber(full, "grid", "export_energy") to colors.gridExport,
                     "Заряд" to telemetryNumber(full, "battery", "daily_charge_energy") to colors.batteryCharge,

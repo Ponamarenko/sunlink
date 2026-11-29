@@ -36,7 +36,8 @@ data class WsMeasurementDto(
     val confidence: String? = null,
     val quality: String? = null,
     val address: Int? = null,
-    val timestamp: String? = null
+    val timestamp: String? = null,
+    val verification: String? = null
 )
 
 data class WsStatusDto(
@@ -86,9 +87,11 @@ object WebSocketTelemetryMapper {
         return InverterData(
             inverterId = message.status?.inverter_id ?: "deye_sg02lp1_am3",
             pSun = value("p_sun"),
-            pLoad = value("p_load"),
-            pBatt = value("p_batt"),
-            pGrid = value("p_grid"),
+            // WS использует имена /api/telemetry/catalog; p_load/p_grid из
+            // плоского REST-контракта оставлены как запасные имена.
+            pLoad = value("load_power") ?: value("p_load"),
+            pBatt = value("battery_power") ?: value("p_batt"),
+            pGrid = value("grid_power") ?: value("p_grid"),
             batterySoc = value("battery_soc"),
             batteryVoltage = value("battery_voltage"),
             batteryCurrent = value("battery_current"),
@@ -102,6 +105,15 @@ object WebSocketTelemetryMapper {
             pv3Voltage = value("pv3_voltage"),
             pv3Current = value("pv3_current"),
             gridVoltageL1 = value("grid_voltage_l1") ?: value("grid_voltage"),
+            gridFrequency = value("grid_frequency"),
+            dailyPvEnergy = value("daily_pv_energy"),
+            totalPvEnergy = value("total_pv_energy"),
+            dailyBatteryCharge = value("daily_battery_charge"),
+            dailyBatteryDischarge = value("daily_battery_discharge"),
+            totalBatteryCharge = value("total_battery_charge_low"),
+            totalBatteryDischarge = value("total_battery_discharge_low"),
+            dailyGridImport = value("daily_grid_import"),
+            dailyGridExport = value("daily_grid_export"),
             dcTemperature = value("dc_temperature"),
             acTemperature = value("ac_temperature"),
             timestamp = message.status?.last_update ?: message.timestamp,

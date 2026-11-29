@@ -61,7 +61,7 @@ fun LoadScreen(vm: MainViewModel = viewModel()) {
     val powerItem = telemetryValue(full, "load", "power")
     val power = displayLoadPower(telemetryNumber(full, "load", "power"))
     val confirmed = isConfirmed(powerItem, full?.stale == true)
-    val dailyEnergy = telemetryNumber(full, "load", "daily_energy")
+    val dailyEnergy = telemetryNumber(full, "load", "energy")
     val loadSeries = series[LoadPowerHistoryParam]
     val values = loadChartValues(loadSeries)
 

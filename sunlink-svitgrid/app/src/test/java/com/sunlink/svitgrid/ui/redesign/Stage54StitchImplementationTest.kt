@@ -51,7 +51,9 @@ class Stage54StitchImplementationTest {
         assertTrue(File(root, "LoadScreen.kt").readText().contains("Поточне споживання будинку"))
         val analytics = File(root, "AnalyticsScreen.kt").readText()
         assertTrue(analytics.contains("День") && analytics.contains("Тиждень") &&
-            analytics.contains("Місяць") && analytics.contains("Рік"))
+            analytics.contains("Місяць"))
+        // Stage 60: backend supports only 24h/7d/30d; "Рік" would always be empty.
+        assertFalse(analytics.contains("Рік") || analytics.contains("365d"))
         assertTrue(analytics.contains("rememberSaveable"))
         assertTrue(File(root, "DiagnosticsScreen.kt").readText().contains("Якість телеметрії"))
         assertTrue(File(root, "MoreScreen.kt").readText().contains("Детальний моніторинг"))

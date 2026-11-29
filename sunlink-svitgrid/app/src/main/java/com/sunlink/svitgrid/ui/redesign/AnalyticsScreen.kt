@@ -51,8 +51,7 @@ private const val BatteryDischarge = "daily_battery_discharge"
 private val analyticsPeriods = listOf(
     Triple("24h", "День", "Порівняння за день"),
     Triple("7d", "Тиждень", "Порівняння за тиждень"),
-    Triple("30d", "Місяць", "Порівняння за місяць"),
-    Triple("365d", "Рік", "Порівняння за рік")
+    Triple("30d", "Місяць", "Порівняння за місяць")
 )
 
 private val analyticsParams = listOf(
@@ -85,7 +84,7 @@ fun AnalyticsScreen(vm: MainViewModel = viewModel()) {
     val pvTotal = energyKwh(pvSeries)
         ?: if (period == "24h") telemetryNumber(full, "pv", "daily_energy") else null
     val loadTotal = energyKwh(loadSeries)
-        ?: if (period == "24h") telemetryNumber(full, "load", "daily_energy") else null
+        ?: if (period == "24h") telemetryNumber(full, "load", "energy") else null
     val gridTotal = run {
         val imp = sumPresent(series[GridImport])
         val exp = sumPresent(series[GridExport])
@@ -112,7 +111,7 @@ fun AnalyticsScreen(vm: MainViewModel = viewModel()) {
     val bucketSize = when (period) {
         "24h" -> BarBucketSize.HOUR
         "7d" -> BarBucketSize.DAY
-        "30d", "365d" -> BarBucketSize.MONTH
+        "30d" -> BarBucketSize.MONTH
         else -> BarBucketSize.HOUR
     }
     val buckets = withMissingSamplePlaceholder(alignBarBuckets(pvSeries, loadSeries, bucketSize), period)
@@ -121,7 +120,6 @@ fun AnalyticsScreen(vm: MainViewModel = viewModel()) {
         "24h" -> "Сьогодні"
         "7d" -> "Останні 7 днів"
         "30d" -> "Обраний місяць"
-        "365d" -> "Обраний рік"
         else -> "Обраний період"
     }
 
