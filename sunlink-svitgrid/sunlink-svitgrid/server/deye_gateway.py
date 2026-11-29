@@ -44,7 +44,8 @@ from domain.models import (
     NormalizedReading,
 )
 from storage.sqlite_repository import SQLiteMeasurementRepository
-from domain.telemetry import TelemetrySnapshot, TelemetryValue
+from domain.telemetry import TelemetrySnapshot, TelemetryValue, utc_now_iso
+from services.telemetry_hub import PublishedTelemetry, hub
 
 # Настройка логирования
 logging.basicConfig(
@@ -108,6 +109,114 @@ class DeyeGateway:
             telemetry_source.source if telemetry_source is not None
             else DataSource.MODBUS_REGISTER
         )
+        self._offline_task = None
+        if telemetry_source is not None:
+            # Единственное чтение при подключении источника; выполняет сам
+            # источник/poller, а не REST/WS. Дальше consumers читают hub.
+            self.refresh_snapshot()
+
+    # ------------------------------------------------------------------
+    # Stage 61 — единый Telemetry Snapshot (единственный владелец: poller)
+    # ------------------------------------------------------------------
+
+    def refresh_snapshot(self) -> Optional[PublishedTelemetry]:
+        """Один цикл чтения источника и атомарная публикация в hub.
+
+        Вызывается ТОЛЬКО при подключении/offline-обновлении, никогда из
+        REST/WS-хендлеров для физического poller'а.
+        """
+        source = self.telemetry_source
+        if source is None:
+            return None
+        try:
+            snapshot = source.read()
+        except Exception as exc:
+            logger.warning("telemetry source read failed: %s", exc)
+            snapshot = TelemetrySnapshot(
+                inverter_id=INVERTER_ID,
+                source=self.source,
+                timestamp=utc_now_iso(),
+                connection_ok=False,
+                values={},
+                error=f"source read error: {type(exc).__name__}",
+                stale=self._last_snapshot is not None,
+            )
+        published = self.publish_snapshot(snapshot)
+        # DEMO/mock не пишут в Data Layer сами — сохраняем здесь с меткой источника.
+        if (
+            self.repository is not None
+            and snapshot.present_values()
+            and not getattr(source, "persists_itself", False)
+        ):
+            try:
+                rows = [
+                    Measurement(
+                        inverter_id=snapshot.inverter_id,
+                        register_address=value.register_address,
+                        parameter_name=name,
+                        raw_value=value.raw_value,
+                        normalized_value=value.normalized_value,
+                        unit=value.unit,
+                        timestamp=datetime.fromisoformat(value.timestamp),
+                        quality=MeasurementQuality(value.quality),
+                        confidence=ConfidenceLevel(value.confidence),
+                        source=self.source,
+                        description=f"{self.source.value} telemetry (stage 16)",
+                    )
+                    for name, value in snapshot.present_values().items()
+                ]
+                self.repository.save_measurements_batch(rows)
+            except Exception as exc:
+                logger.warning(f"Failed to persist telemetry snapshot: {exc}")
+        return published
+
+    def publish_snapshot(
+        self,
+        snapshot: TelemetrySnapshot,
+        status: Optional[Dict[str, Any]] = None,
+    ) -> PublishedTelemetry:
+        """Публикует готовый snapshot; данные не перемаркируются."""
+        self._last_snapshot = snapshot
+        self.last_data = snapshot.to_read_all_dict()
+        self.connection_status = snapshot.connection_ok
+        published = hub.publish(snapshot, status or self._system_status())
+        return published
+
+    def ensure_snapshot(self) -> Optional[PublishedTelemetry]:
+        """REST/WS читают уже опубликованный snapshot.
+
+        Для DEMO/mock (не владельцев Modbus) допускается ленивое обновление
+        одного снимка: оно не выполняет FC03 и не создаёт poller.
+        """
+        published = hub.current()
+        if published is not None and published.source == self.source.value:
+            return published
+        source = self.telemetry_source
+        if source is not None and not getattr(source, "persists_itself", False):
+            return self.refresh_snapshot()
+        return published
+
+    async def start_offline_publisher(self, interval: float = 5.0) -> None:
+        """Периодически обновляет только DEMO/mock; физический Modbus не трогает."""
+        source = self.telemetry_source
+        if source is None or getattr(source, "persists_itself", False):
+            return
+        if self._offline_task is not None and not self._offline_task.done():
+            return
+
+        async def loop() -> None:
+            while True:
+                await asyncio.sleep(interval)
+                self.refresh_snapshot()
+
+        self._offline_task = asyncio.create_task(loop(), name="offline-telemetry-publisher")
+
+    async def stop_offline_publisher(self) -> None:
+        task = self._offline_task
+        self._offline_task = None
+        if task is not None:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
 
     # ------------------------------------------------------------------
     # Connection
@@ -222,39 +331,12 @@ class DeyeGateway:
 
         data: Dict[str, Any] = {}
         if self.telemetry_source is not None:
-            # Единый pipeline: источник сам нормализует и помечает данные.
-            snapshot = self.telemetry_source.read()
-            self.connection_status = snapshot.connection_ok
-            data = snapshot.to_read_all_dict()
-            self.last_data = data
-            self._last_snapshot = snapshot
-
-            # Сохранение в Data Layer с меткой ИСТОЧНИКА (без смешивания).
-            if (
-                self.repository is not None
-                and snapshot.present_values()
-                and not getattr(self.telemetry_source, "persists_itself", False)
-            ):
-                try:
-                    rows = [
-                        Measurement(
-                            inverter_id=snapshot.inverter_id,
-                            register_address=value.register_address,
-                            parameter_name=name,
-                            raw_value=value.raw_value,
-                            normalized_value=value.normalized_value,
-                            unit=value.unit,
-                            timestamp=datetime.fromisoformat(value.timestamp),
-                            quality=MeasurementQuality(value.quality),
-                            confidence=ConfidenceLevel(value.confidence),
-                            source=self.source,
-                            description=f"{self.source.value} telemetry (stage 16)",
-                        )
-                        for name, value in snapshot.present_values().items()
-                    ]
-                    self.repository.save_measurements_batch(rows)
-                except Exception as exc:
-                    logger.warning(f"Failed to persist telemetry snapshot: {exc}")
+            # Stage 61: REST/WS никогда не запускают цикл чтения. Возвращаем
+            # уже опубликованный snapshot (offline-источник обновляется лениво
+            # один раз через ensure_snapshot, без FC03).
+            published = self.ensure_snapshot()
+            if published is not None:
+                return published.snapshot.to_read_all_dict()
             return data
 
         if not self.physical_modbus_allowed:
@@ -286,9 +368,12 @@ class DeyeGateway:
         self.last_data = data
         return data
 
-    async def get_system_status(self) -> Dict[str, Any]:
-        """Получение статуса системы."""
-        snapshot = self._last_snapshot
+    def _system_status(self) -> Dict[str, Any]:
+        """Синхронное построение статуса (используется и publish, и REST)."""
+        published = hub.current()
+        if published is not None and published.source != self.source.value:
+            published = None
+        snapshot = published.snapshot if published is not None else self._last_snapshot
         last_update = snapshot.timestamp if snapshot is not None else datetime.now(timezone.utc).isoformat()
         inverter_id = snapshot.inverter_id if snapshot is not None else INVERTER_ID
         if snapshot is not None:
@@ -311,7 +396,7 @@ class DeyeGateway:
             1 for m in self.register_map.values()
             if m.physical_status == RegisterStatus.PHYSICALLY_CONFIRMED.value
         )
-        return {
+        status: Dict[str, Any] = {
             "connection_status": connection_status,
             "last_update": last_update,
             "inverter_id": inverter_id,
@@ -325,6 +410,28 @@ class DeyeGateway:
             "active_register_addresses": active_addresses,
             "physically_confirmed_registers_count": confirmed_count,
         }
+        if published is not None:
+            status.update({
+                "stale": published.stale,
+                "sequence": published.sequence,
+                "published_at": published.published_at,
+                "last_success": published.status.get("last_success"),
+                "last_error": published.status.get("last_error"),
+                "error_count": published.status.get("error_count"),
+                "missed_cycles": published.status.get("missed_cycles"),
+                "polling_state": published.status.get("state"),
+                "polling_running": published.status.get("polling_running"),
+                "extended_polling": published.status.get("extended_polling"),
+            })
+        elif snapshot is not None:
+            status["stale"] = snapshot.stale
+            if snapshot.error:
+                status["last_error"] = snapshot.error
+        return status
+
+    async def get_system_status(self) -> Dict[str, Any]:
+        """Async-совместимая обёртка для существующих REST-потребителей."""
+        return self._system_status()
 
 
 # ------------------------------------------------------------------
@@ -344,7 +451,8 @@ app.add_middleware(
 # Глобальные переменные
 _repository = SQLiteMeasurementRepository(CONFIG["storage"]["db_path"])
 gateway = DeyeGateway(CONFIG, repository=_repository)
-websocket_connections: List[WebSocket] = []
+# Stage 61: список заменён подписками TelemetryHub; каждый клиент получает
+# один и тот же опубликованный snapshot, а не собственный цикл опроса.
 
 
 class ReadRequest(BaseModel):
@@ -498,11 +606,12 @@ def _flat_live(data: Dict[str, Any], status: Dict[str, Any]) -> Dict[str, Any]:
 async def get_live_data():
     """Получение live данных (с fallback, если Modbus недоступен)."""
     try:
-        data = await gateway.read_all_registers()
+        published = gateway.ensure_snapshot()
+        data = published.snapshot.to_read_all_dict() if published else {}
         status = await gateway.get_system_status()
         flat = _flat_live(data, status)
         if not data:
-            flat["error"] = "Modbus unavailable"
+            flat["error"] = (published.snapshot.error if published else None) or "No published telemetry"
         return {
             "data": data,
             "status": status,
@@ -512,7 +621,7 @@ async def get_live_data():
             "p_grid": flat["p_grid"],
             "inverter_id": flat["inverter_id"],
             "source": flat["source"],
-            "timestamp": flat["timestamp"],
+            "timestamp": (published.snapshot.timestamp if published else flat["timestamp"]),
         }
     except Exception as exc:
         # Нет данных — честно null + error, никаких выдуманных нулей.
@@ -534,11 +643,17 @@ async def get_live_data():
 async def get_live_raw():
     """Плоский JSON для Android (сумісність з SvitGrid-style полями)."""
     try:
-        data = await gateway.read_all_registers()
+        published = gateway.ensure_snapshot()
+        data = published.snapshot.to_read_all_dict() if published else {}
         status = await gateway.get_system_status()
         flat = _flat_live(data, status)
+        if published is not None:
+            #timestamp снимка, а не время HTTP-запроса: старые данные не молодеют.
+            flat["timestamp"] = published.snapshot.timestamp
+            flat["stale"] = published.stale
+            flat["sequence"] = published.sequence
         if not data:
-            flat["error"] = "Modbus unavailable"
+            flat["error"] = (published.snapshot.error if published else None) or "No published telemetry"
         return flat
     except Exception as e:
         return {"error": str(e), "timestamp": datetime.now(timezone.utc).isoformat(), "connection_status": False}
@@ -552,32 +667,20 @@ async def get_live_raw():
 async def get_full_telemetry():
     """Категориальная модель телеметрии. Отсутствующие поля остаются null."""
     try:
-        await gateway.read_all_registers()
-        snapshot = getattr(gateway, "_last_snapshot", None)
-        if snapshot is None:
-            values: Dict[str, TelemetryValue] = {}
-            for name, item in (gateway.last_data or {}).items():
-                if not isinstance(item, dict):
-                    continue
-                timestamp = item.get("timestamp") or datetime.now(timezone.utc).isoformat()
-                values[name] = TelemetryValue(
-                    parameter_name=name,
-                    normalized_value=item.get("normalized_value"),
-                    unit=item.get("unit", ""),
-                    timestamp=timestamp,
-                    confidence=item.get("confidence", "unverified"),
-                    quality=item.get("quality", "unavailable"),
-                    raw_value=item.get("raw_value"),
-                    register_address=item.get("address"),
-                )
-            snapshot = TelemetrySnapshot(
-                inverter_id=INVERTER_ID,
-                source=gateway.source,
-                timestamp=datetime.now(timezone.utc).isoformat(),
-                connection_ok=gateway.connection_status,
-                values=values,
-            )
-        return snapshot.to_full_dict()
+        published = gateway.ensure_snapshot()
+        if published is not None:
+            full = published.snapshot.to_full_dict()
+            full["sequence"] = published.sequence
+            return full
+        # Пока poller не опубликовал первый снимок — честно пустой snapshot.
+        return TelemetrySnapshot(
+            inverter_id=INVERTER_ID,
+            source=gateway.source,
+            timestamp=utc_now_iso(),
+            connection_ok=gateway.connection_status,
+            values={},
+            stale=True,
+        ).to_full_dict()
     except Exception as exc:
         logger.error(f"Failed to build full telemetry: {exc}")
         raise HTTPException(status_code=500, detail=str(exc))
@@ -587,12 +690,12 @@ async def get_full_telemetry():
 async def get_telemetry_quality():
     """Доступность и качество параметров; ошибки не маскируются нулями."""
     try:
-        await gateway.read_all_registers()
-        snapshot = getattr(gateway, "_last_snapshot", None)
+        published = gateway.ensure_snapshot()
+        snapshot = published.snapshot if published is not None else None
         full = snapshot.to_full_dict() if snapshot is not None else {
             "source": gateway.source.value,
-            "timestamp": datetime.now(timezone.utc).isoformat(),
-            "stale": False,
+            "timestamp": utc_now_iso(),
+            "stale": True,
             "categories": {},
         }
         total = 0
@@ -622,10 +725,21 @@ async def get_telemetry_quality():
             "unavailable_parameters": total - available,
             "by_confidence": by_confidence,
             "categories": categories,
-            "active_registers": sorted(ACTIVE_POLL_REGISTERS.keys()),
-            "extended_polling": getattr(
-                gateway.telemetry_source, "get_status", lambda: {}
-            )().get("extended_polling", {"enabled": False}),
+            "active_registers": (
+                list(published.status["active_registers"])
+                if published is not None and "active_registers" in published.status
+                else sorted(ACTIVE_POLL_REGISTERS.keys())
+            ),
+            "extended_polling": (
+                published.status.get("extended_polling", {"enabled": False})
+                if published is not None else {"enabled": False}
+            ),
+            "connection_status": full.get("connection_status", False),
+            "last_success": published.status.get("last_success") if published else None,
+            "last_error": published.status.get("last_error") if published else None,
+            "missed_cycles": published.status.get("missed_cycles") if published else None,
+            "polling_state": published.status.get("state") if published else None,
+            "sequence": published.sequence if published else 0,
         }
     except Exception as exc:
         logger.error(f"Failed to build telemetry quality: {exc}")
@@ -867,34 +981,51 @@ async def get_forecast():
 
 @app.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket):
-    """WebSocket для real-time обновлений (read-only)."""
+    """Broadcast уже опубликованных snapshot — без polling на клиента."""
     await websocket.accept()
-    websocket_connections.append(websocket)
+    await hub.start()  # идемпотентно; одна broadcast-задача на процесс.
+    gateway.ensure_snapshot()
+    subscription = hub.subscribe()
+    if subscription is None:
+        await websocket.close(code=1008, reason="too many telemetry subscribers")
+        return
+    token, queue = subscription
 
     try:
         while True:
-            data = await gateway.read_all_registers()
-            status = await gateway.get_system_status()
-
+            published = await queue.get()
+            if published is None:  # сигнал остановки при shutdown
+                break
             message = {
                 "type": "live_data",
-                "data": data,
-                "status": status,
-                "timestamp": datetime.now(timezone.utc).isoformat(),
+                "data": published.snapshot.to_read_all_dict(),
+                "status": published.ws_status(),
+                #timestamp цикла, а не времени отправки: старые данные не молодеют.
+                "timestamp": published.snapshot.timestamp,
+                "sequence": published.sequence,
             }
-
             await websocket.send_text(json.dumps(message))
-            await asyncio.sleep(5)  # Обновление каждые 5 секунд
+    except (WebSocketDisconnect, RuntimeError):
+        pass
+    except Exception as exc:
+        logger.warning("WebSocket telemetry error: %s", exc)
+    finally:
+        hub.unsubscribe(token)
 
-    except WebSocketDisconnect:
-        if websocket in websocket_connections:
-            websocket_connections.remove(websocket)
+
+@app.on_event("startup")
+async def startup_event():
+    """Запуск одного broadcaster и (только для demo/mock) offline-publisher."""
+    await hub.start()
+    await gateway.start_offline_publisher()
 
 
 @app.on_event("shutdown")
 async def shutdown_event():
-    """Остановка при завершении работы."""
+    """Остановка всех фоновых задач без утечек."""
     logger.info("Shutting down Deye Gateway Server")
+    await gateway.stop_offline_publisher()
+    await hub.stop()
     source = getattr(gateway, "telemetry_source", None)
     if source is not None and hasattr(source, "stop"):
         source.stop()

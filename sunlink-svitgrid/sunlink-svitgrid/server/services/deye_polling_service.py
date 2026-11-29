@@ -15,7 +15,7 @@ import time
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from enum import Enum
-from typing import Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 from domain.models import (
     ConfidenceLevel,
@@ -112,6 +112,7 @@ class DeyePollingService(TelemetrySource):
         max_backoff: float = DEFAULT_MAX_BACKOFF,
         extended_queue: Optional[ExtendedJobQueue] = None,
         extended_dry_run: bool = False,
+        publisher: Optional[Callable[[TelemetrySnapshot, Dict[str, Any]], None]] = None,
     ) -> None:
         if poll_interval <= 0:
             raise ValueError("poll_interval must be positive")
@@ -139,6 +140,9 @@ class DeyePollingService(TelemetrySource):
         self._extended_enabled = extended_queue is not None
         self._extended_values: Dict[str, TelemetryValue] = {}
         self._extended_dry_run = extended_dry_run
+        # Stage 61: единственный publisher — владелец snapshot. Poller не знает
+        # о REST/WS, он только публикует готовый цикл.
+        self.publisher = publisher
         self._extended_last_cycle: Dict[str, object] = {
             "enabled": self._extended_enabled,
             "jobs": len(extended_queue.jobs) if extended_queue else 0,
@@ -165,16 +169,36 @@ class DeyePollingService(TelemetrySource):
         if not self._cycle_lock.acquire(blocking=False):
             snap = self._last_good
             if snap is not None:
-                return replace(
+                snapshot = replace(
                     snap, stale=True, connection_ok=False,
                     error="poll cycle already running"
                 )
-            return self._empty_snapshot("poll cycle already running")
+            else:
+                snapshot = self._empty_snapshot("poll cycle already running")
+            self._publish(snapshot)
+            return snapshot
 
         try:
-            return self._run_cycle()
+            snapshot = self._run_cycle()
         finally:
             self._cycle_lock.release()
+        self._publish(snapshot)
+        return snapshot
+
+    def set_publisher(
+        self, publisher: Optional[Callable[[TelemetrySnapshot, Dict[str, Any]], None]]
+    ) -> None:
+        """Подключает hub как единственного получателя готовых snapshot."""
+        self.publisher = publisher
+
+    def _publish(self, snapshot: TelemetrySnapshot) -> None:
+        if self.publisher is None:
+            return
+        try:
+            self.publisher(snapshot, self.get_status())
+        except Exception:
+            # Ошибка публикации не должна останавливать единственный poller.
+            pass
 
     def close(self) -> None:
         self.stop()

@@ -72,6 +72,11 @@ def attach_to_gateway(gateway, poller: DeyePollingService) -> None:
         raise ProductionPipelineError("gateway already has a telemetry source")
     gateway.telemetry_source = poller
     gateway.source = poller.source
+    # Stage 61: poller публикует готовый snapshot в единый hub; REST/WS только читают.
+    set_publisher = getattr(poller, "set_publisher", None)
+    if set_publisher is None:
+        raise ProductionPipelineError("poller does not support snapshot publishing")
+    set_publisher(gateway.publish_snapshot)
 
 
 __all__ = [

@@ -190,6 +190,8 @@ class TelemetrySnapshot:
                 "raw_value": None, "normalized_value": pv_total,
                 "unit": "W", "confidence": "calculated", "quality": "valid",
                 "address": None, "timestamp": self.timestamp,
+                # Стабильная схема: verification есть и у расчётного поля.
+                "verification": None,
             }
             if pv_total is not None else None
         )
