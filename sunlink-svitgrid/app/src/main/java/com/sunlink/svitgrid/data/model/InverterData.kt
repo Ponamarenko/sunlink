@@ -34,6 +34,17 @@ data class InverterData(
     val dailyGridExport: Float? = null,
     val dcTemperature: Float? = null,  // Температура DC (°C)
     val acTemperature: Float? = null,  // Температура AC (°C)
+    // Stage 64: поля подготовлены; значения остаются null, пока источник их не отдал.
+    val pv4Power: Float? = null,
+    val loadVoltage: Float? = null,
+    val loadFrequency: Float? = null,
+    val inverterPower: Float? = null,
+    val generatorPower: Float? = null,
+    val bmsSoc: Float? = null,
+    val bmsVoltage: Float? = null,
+    val bmsCurrent: Float? = null,
+    val bmsChargeVoltage: Float? = null,
+    val bmsDischargeVoltage: Float? = null,
     val timestamp: String? = null,     // Время последнего измерения
     val connectionStatus: Boolean = false,
     val source: String = "unknown",    // "modbus_register" | "api_fallback" | "demo"
@@ -90,6 +101,16 @@ data class InverterData(
         "grid_voltage" to gridVoltageL1,
         "dc_temperature" to dcTemperature,
         "ac_temperature" to acTemperature,
+        "pv4_power" to pv4Power,
+        "load_voltage" to loadVoltage,
+        "load_frequency" to loadFrequency,
+        "inverter_power" to inverterPower,
+        "generator_power" to generatorPower,
+        "bms_soc" to bmsSoc,
+        "bms_voltage" to bmsVoltage,
+        "bms_current" to bmsCurrent,
+        "bms_charge_voltage" to bmsChargeVoltage,
+        "bms_discharge_voltage" to bmsDischargeVoltage,
         "timestamp" to timestamp,
         "connection_status" to connectionStatus,
         "source" to source,

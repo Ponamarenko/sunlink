@@ -70,7 +70,7 @@ Production не изменялся. Активная Modbus-карта оста�
 | `load.power` (175) | Extended flag off | `p_load` при наличии | `load_power` | `pLoad` → Home/Load/Energy |
 | `battery.power` (190) | Candidate only | full/flat | `battery_power` | `pBatt` → Home/Battery (conflict сохранён) |
 
-Все значения остаются `null`, если источник их не отдал; в default production живое значение по-прежнему только `battery_soc`.
+Уточнение SOC (Stage 64): `battery_soc` (регистр 184) — единственный параметр с **живым** значением в default production; он проходит `DeyePollingService → snapshot → REST/WS → InverterData → UI`. Все остальные строки таблицы — контрактно доступные поля, но при выключенном extended polling их значения остаются `null`. Противоречия в коде нет: расхождение было только в формулировке итогового сообщения Stage 63.
 
 ## 5. Параметры, которые всё ещё недоступны
 

@@ -35,6 +35,16 @@ object WsToFullFieldMap {
         "load_power" to listOf("load.power"),
         "load_voltage" to listOf("load.voltage"),
         "ac_temperature" to listOf("inverter.ac_temperature"),
+        // Stage 64: подготовленные read-only группы; конфликтные адреса останутся
+        // null, пока сервер не publish их как достоверные.
+        "inverter_power" to listOf("inverter.active_power"),
+        "generator_power" to listOf("energy.generator_power"),
+        "pv4_power" to listOf("pv.pv4_power"),
+        "bms_soc" to listOf("bms.soc"),
+        "bms_voltage" to listOf("bms.voltage"),
+        "bms_current" to listOf("bms.current"),
+        "bms_charge_voltage" to listOf("bms.charge_voltage"),
+        "bms_discharge_voltage" to listOf("bms.discharge_voltage"),
         "dc_temperature" to listOf("inverter.dc_temperature"),
         "daily_pv_energy" to listOf("pv.daily_energy", "energy.daily_generation"),
         "total_pv_energy_low" to listOf("pv.total_energy", "energy.total_generation"),
