@@ -1065,6 +1065,14 @@ if __name__ == "__main__":
                 "Extended polling attached to existing poller: jobs=%s dry_run=%s",
                 status.get("jobs"), status.get("dry_run"),
             )
+        # Stage 65: независимые read-only группы. Все флаги по умолчанию выключены;
+        # при включении задания идут в ТОТ ЖЕ poller через attach_more_jobs.
+        from services.stage65_activation import attach_to_poller
+        if attach_to_poller(poller):
+            logger.info(
+                "Stage 65 groups attached to existing poller: %s",
+                [j.address for j in poller._extended_queue.jobs],
+            )
     else:
         # Stage 35A: offline source явно подключается, физический Modbus выключен.
         from services.telemetry_sources import DemoTelemetrySource, MockTelemetrySource

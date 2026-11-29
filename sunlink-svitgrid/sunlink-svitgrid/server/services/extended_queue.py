@@ -106,6 +106,14 @@ class ExtendedJobQueue:
         self.cursor = 0
         self.stats: Dict[int, JobStats] = {job.address: JobStats() for job in jobs}
 
+    def extend(self, jobs: List[ReadJob]) -> None:
+        """Добавить задания в ТОТ ЖЕ poller, без нового transport/poller."""
+        for job in jobs:
+            if any(existing.address == job.address for existing in self.jobs):
+                continue
+            self.jobs.append(job)
+            self.stats[job.address] = JobStats()
+
     def next_jobs(self) -> List[ReadJob]:
         if not self.jobs:
             return []

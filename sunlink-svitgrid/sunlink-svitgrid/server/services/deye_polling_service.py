@@ -223,6 +223,22 @@ class DeyePollingService(TelemetrySource):
             "dry_run": dry_run,
         }
 
+    def attach_more_jobs(self, jobs: List[object]) -> None:
+        """Stage 65: расширить существующую очередь заданий без второго poller."""
+        if not jobs:
+            return
+        if self._extended_queue is None:
+            self.attach_extended_queue(ExtendedJobQueue(list(jobs)))
+            return
+        self._extended_queue.extend(list(jobs))
+        self._extended_last_cycle = {
+            "enabled": True,
+            "jobs": len(self._extended_queue.jobs),
+            "executed": [],
+            "errors": [],
+            "dry_run": self._extended_dry_run,
+        }
+
     def start(self) -> None:
         """Запуск фонового polling. Не делает инвертор online автоматически."""
         with self._state_lock:
