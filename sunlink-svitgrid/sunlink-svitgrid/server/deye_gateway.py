@@ -561,11 +561,13 @@ def _flat_live(data: Dict[str, Any], status: Dict[str, Any]) -> Dict[str, Any]:
     p_string2 = v("pv2_power")
     p_string3 = v("pv3_power")
     pv_values = [p for p in (p_string1, p_string2, p_string3) if p is not None]
-    # p_sun = суммарная мощность PV; если нет ни одного PV-регистра — null.
+    # Сохраняем legacy-семантику частичной суммы, чтобы не ломать старых клиентов.
+    # Полная сумма доступна отдельно как pv_total_power с confidence=calculated.
     p_sun = float(sum(pv_values)) if pv_values else None
-    # p_grid и p_load отсутствуют в register_map этапа 7 — честно null.
-    p_grid = None
-    p_load = None
+    # Stage 63: legacy-псевдонимы получают РЕАЛЬНОЕ значение того же измерения,
+    # если оно есть в snapshot. Отсутствие остаётся null, не 0.
+    p_grid = v("grid_power")
+    p_load = v("load_power")
 
     flat = {
         "p_sun": p_sun,

@@ -29,7 +29,10 @@ data class LiveRawDto(
     val grid_voltage_l1: Double? = null,
     val grid_voltage: Double? = null,
     val grid_frequency: Double? = null,
-    // Реальный ключ /api/live/raw: reg. 175. p_load в этом ответе всегда null.
+    // Stage 63: настоящие normalize-ключи наряду с legacy-псевдонимами.
+    val grid_power: Double? = null,
+    val pv_total_power: Double? = null,
+    // Реальный ключ /api/live/raw: reg. 175. p_load оставлен для старых ответов.
     val load_power: Double? = null,
     val daily_pv_energy: Double? = null,
     val total_pv_energy_low: Double? = null,

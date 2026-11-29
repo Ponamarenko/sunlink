@@ -247,10 +247,10 @@ open class DataRepository(private val apiService: ApiService? = null) {
     private fun dtoToInverterData(dto: LiveRawDto): InverterData {
         return InverterData(
             inverterId = dto.inverter_id ?: "deye_sg02lp1_am3",
-            pSun = dto.p_sun?.toFloat(),
+            pSun = (dto.p_sun ?: dto.pv_total_power)?.toFloat(),
             pLoad = dto.load_power?.toFloat() ?: dto.p_load?.toFloat(),
             pBatt = dto.p_batt?.toFloat(),
-            pGrid = dto.p_grid?.toFloat(),
+            pGrid = (dto.grid_power ?: dto.p_grid)?.toFloat(),
             batterySoc = dto.batt_soc?.toFloat(),
             batteryVoltage = dto.battery_voltage?.toFloat(),
             batteryCurrent = dto.battery_current?.toFloat(),

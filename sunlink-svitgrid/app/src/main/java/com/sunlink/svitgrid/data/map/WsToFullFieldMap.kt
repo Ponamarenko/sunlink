@@ -38,6 +38,8 @@ object WsToFullFieldMap {
         "dc_temperature" to listOf("inverter.dc_temperature"),
         "daily_pv_energy" to listOf("pv.daily_energy", "energy.daily_generation"),
         "total_pv_energy_low" to listOf("pv.total_energy", "energy.total_generation"),
+        // Stage 63: расчётная PV-сумма теперь приходит и через WS.
+        "pv_total_power" to listOf("pv.total_power"),
         "pv1_current" to listOf("pv.pv1_current"),
         "pv1_power" to listOf("pv.pv1_power"),
         "pv1_voltage" to listOf("pv.pv1_voltage"),

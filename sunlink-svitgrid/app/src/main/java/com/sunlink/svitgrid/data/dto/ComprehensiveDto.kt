@@ -12,7 +12,12 @@ data class MeasurementValueDto(
     val address: Int? = null,
     val timestamp: String? = null,
     /** Backend TelemetryValue.verification; сейчас всегда null, но поле контракта обязательно. */
-    val verification: String? = null
+    val verification: String? = null,
+    /** Stage 63: когда конкретно обновлено это поле (не sequence снимка). */
+    val last_updated: String? = null,
+    val origin: String? = null,
+    /** true = значение перенесено из предыдущего цикла без нового чтения. */
+    val carried_over: Boolean = false
 )
 
 /** Полный снимок `/api/telemetry/full`. Отсутствующие значения остаются null. */
@@ -22,7 +27,9 @@ data class TelemetryFullDto(
     val connection_status: Boolean? = null,
     val stale: Boolean? = null,
     val inverter_id: String? = null,
-    val categories: Map<String, Map<String, MeasurementValueDto?>>? = null
+    val categories: Map<String, Map<String, MeasurementValueDto?>>? = null,
+    /** Stage 61+: sequence единого snapshot; не означает, что все поля новые. */
+    val sequence: Long? = null
 )
 
 /** Агрегация `/api/stats/summary`. */

@@ -26,7 +26,8 @@ data class LiveDataMessageDto(
     val type: String? = null,
     val data: Map<String, WsMeasurementDto>? = null,
     val status: WsStatusDto? = null,
-    val timestamp: String? = null
+    val timestamp: String? = null,
+    val sequence: Long? = null
 )
 
 data class WsMeasurementDto(
@@ -37,7 +38,10 @@ data class WsMeasurementDto(
     val quality: String? = null,
     val address: Int? = null,
     val timestamp: String? = null,
-    val verification: String? = null
+    val verification: String? = null,
+    val last_updated: String? = null,
+    val origin: String? = null,
+    val carried_over: Boolean = false
 )
 
 data class WsStatusDto(
@@ -45,7 +49,10 @@ data class WsStatusDto(
     val last_update: String? = null,
     val inverter_id: String? = null,
     val available_registers: Int? = null,
-    val source: String? = null
+    val source: String? = null,
+    val stale: Boolean? = null,
+    val updated_fields: List<String>? = null,
+    val stale_fields: List<String>? = null
 )
 
 object WebSocketLiveParser {
@@ -86,7 +93,8 @@ object WebSocketTelemetryMapper {
         val connected = message.status?.connection_status == true
         return InverterData(
             inverterId = message.status?.inverter_id ?: "deye_sg02lp1_am3",
-            pSun = value("p_sun"),
+            // Stage 63: сервер отдаёт расчётное pv_total_power и в WS-контракте.
+            pSun = value("pv_total_power") ?: value("p_sun"),
             // WS использует имена /api/telemetry/catalog; p_load/p_grid из
             // плоского REST-контракта оставлены как запасные имена.
             pLoad = value("load_power") ?: value("p_load"),
@@ -107,7 +115,7 @@ object WebSocketTelemetryMapper {
             gridVoltageL1 = value("grid_voltage_l1") ?: value("grid_voltage"),
             gridFrequency = value("grid_frequency"),
             dailyPvEnergy = value("daily_pv_energy"),
-            totalPvEnergy = value("total_pv_energy"),
+            totalPvEnergy = value("total_pv_energy_low") ?: value("total_pv_energy"),
             dailyBatteryCharge = value("daily_battery_charge"),
             dailyBatteryDischarge = value("daily_battery_discharge"),
             totalBatteryCharge = value("total_battery_charge_low"),

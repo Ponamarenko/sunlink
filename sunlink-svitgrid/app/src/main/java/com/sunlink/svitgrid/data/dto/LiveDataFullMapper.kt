@@ -14,6 +14,8 @@ object LiveDataFullMapper {
             entry.value?.toMutableMap() ?: mutableMapOf()
         }?.toMutableMap() ?: mutableMapOf()
 
+        val updatedFields = message.status?.updated_fields.orEmpty().toSet()
+        val staleFields = message.status?.stale_fields.orEmpty().toSet()
         message.data.orEmpty().forEach { (parameter, measurement) ->
             WsToFullFieldMap.targets(parameter).forEach { target ->
                 val (category, field) = target.split('.', limit = 2)
@@ -25,16 +27,21 @@ object LiveDataFullMapper {
                     confidence = measurement.confidence,
                     quality = measurement.quality,
                     address = measurement.address,
-                    timestamp = measurement.timestamp,
-                    verification = measurement.verification
+                    // Конкретное поле, а не envelope: старое значение не молодеет.
+                    timestamp = measurement.last_updated ?: measurement.timestamp,
+                    verification = measurement.verification,
+                    last_updated = measurement.last_updated,
+                    origin = measurement.origin
+                        ?: if (parameter in updatedFields) "ws_live"
+                        else if (parameter in staleFields) "carried_over" else null,
+                    carried_over = measurement.carried_over || parameter in staleFields
                 )
             }
         }
 
         val updateTime = message.status?.last_update ?: message.timestamp
-        val stale = if (TelemetryFreshness.instantOf(updateTime) == null) {
-            // WS не несёт флага stale; если время не разобрано, сохраняем
-            // последнее известное состояние REST, а не выдумываем новое.
+        val stale = message.status?.stale ?: if (TelemetryFreshness.instantOf(updateTime) == null) {
+            // Если время не разобрано, сохраняем последнее известное состояние REST.
             current?.stale ?: false
         } else {
             TelemetryFreshness.isStale(updateTime)
@@ -46,7 +53,8 @@ object LiveDataFullMapper {
             connection_status = message.status?.connection_status ?: current?.connection_status,
             stale = stale,
             inverter_id = message.status?.inverter_id ?: current?.inverter_id,
-            categories = categories
+            categories = categories,
+            sequence = message.sequence ?: current?.sequence
         )
     }
 }

@@ -34,6 +34,11 @@ class TelemetryValue:
     raw_value: Optional[int] = None
     register_address: Optional[int] = None
     verification: Optional[str] = None
+    # Stage 63: происхождение и актуальность КОНКРЕТНОГО поля. Общий sequence
+    # snapshot не означает, что каждое значение было прочитано заново.
+    last_updated: Optional[str] = None
+    origin: Optional[str] = None
+    carried_over: bool = False
 
     @property
     def present(self) -> bool:
@@ -49,6 +54,9 @@ class TelemetryValue:
             "address": self.register_address,
             "timestamp": self.timestamp,
             "verification": self.verification,
+            "last_updated": self.last_updated or self.timestamp,
+            "origin": self.origin,
+            "carried_over": self.carried_over,
         }
 
 
@@ -65,9 +73,43 @@ class TelemetrySnapshot:
     # Последние достоверные данные, показанные после потери связи (этап 20).
     stale: bool = False
 
+    def _pv_total_item(self) -> Optional[Dict[str, Any]]:
+        """Сумма реально доступных PV-мощностей; None если их нет вообще."""
+        powers = [
+            self.values[name].normalized_value
+            for name in ("pv1_power", "pv2_power", "pv3_power")
+            if name in self.values and self.values[name].normalized_value is not None
+        ]
+        if not powers or any(
+            not isinstance(v, (int, float)) or v != v or v in (float("inf"), float("-inf"))
+            for v in powers
+        ):
+            return None
+        return {
+            "raw_value": None,
+            "normalized_value": float(sum(powers)),
+            "unit": "W",
+            "confidence": "calculated",
+            "quality": "valid",
+            "address": None,
+            "timestamp": self.timestamp,
+            "verification": None,
+            "last_updated": self.timestamp,
+            "origin": "calculated",
+            "carried_over": False,
+        }
+
     def to_read_all_dict(self) -> Dict[str, Any]:
-        """Формат совместим с deye_gateway.read_all_registers() и Android DTO."""
-        return {name: value.to_dict() for name, value in self.values.items()}
+        """Формат совместим с /api/live/raw, /ws и Android DTO.
+
+        Stage 63: расчётная PV-сумма доступна и здесь — WS-клиент получает
+        `pv_total_power` вместо отсутствовавшего `p_sun`.
+        """
+        result = {name: value.to_dict() for name, value in self.values.items()}
+        pv_total = self._pv_total_item()
+        if pv_total is not None:
+            result["pv_total_power"] = pv_total
+        return result
 
     def to_full_dict(self) -> Dict[str, Any]:
         """Полная категориальная модель телеметрии для API/Android.
@@ -177,24 +219,8 @@ class TelemetrySnapshot:
                 for category, fields in categories.items()
             },
         }
-        # p_sun: только из подтверждённых PV-мощностей; если их нет — None.
-        pv_fields = result["categories"]["pv"]
-        powers = [
-            pv_fields[k]["normalized_value"]
-            for k in ("pv1_power", "pv2_power", "pv3_power")
-            if pv_fields[k] is not None and pv_fields[k]["normalized_value"] is not None
-        ]
-        pv_total = float(sum(powers)) if powers else None
-        result["categories"]["pv"]["total_power"] = (
-            {
-                "raw_value": None, "normalized_value": pv_total,
-                "unit": "W", "confidence": "calculated", "quality": "valid",
-                "address": None, "timestamp": self.timestamp,
-                # Стабильная схема: verification есть и у расчётного поля.
-                "verification": None,
-            }
-            if pv_total is not None else None
-        )
+        # p_sun: только при полном наборе трёх PV-мощностей; иначе None.
+        result["categories"]["pv"]["total_power"] = self._pv_total_item()
         return result
 
     def present_values(self) -> Dict[str, TelemetryValue]:

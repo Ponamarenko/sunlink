@@ -54,6 +54,10 @@ class PublishedTelemetry:
     source: str
     stale: bool
     status: Mapping[str, Any]
+    # Stage 63: какие поля реально обновлены в этом цикле, а какие только
+    # перенесены из предыдущего снимка. sequence НЕ означает «все поля новые».
+    updated_fields: tuple = ()
+    stale_fields: tuple = ()
 
     def ws_status(self) -> Dict[str, Any]:
         """Статус в кадре /ws; сохраняет все прежние ключи и добавляет новые."""
@@ -64,6 +68,8 @@ class PublishedTelemetry:
             "inverter_id": self.snapshot.inverter_id,
             "source": self.source,
             "stale": self.stale,
+            "updated_fields": list(self.updated_fields),
+            "stale_fields": list(self.stale_fields),
         })
         return result
 
@@ -100,6 +106,14 @@ class TelemetryHub:
 
     # -- publish / read ------------------------------------------------------
 
+    @staticmethod
+    def _field_age(value, now: datetime) -> float:
+        """Возраст конкретного значения; неразбираемое время не объявляется stale."""
+        instant = parse_iso_timestamp(value.last_updated or value.timestamp)
+        if instant is None:
+            return 0.0
+        return (now - instant).total_seconds()
+
     def _is_stale(
         self, snapshot: TelemetrySnapshot, status: Mapping[str, Any]
     ) -> bool:
@@ -120,6 +134,17 @@ class TelemetryHub:
     ) -> PublishedTelemetry:
         """Атомарно публикует новый snapshot и будит broadcast-задачу."""
         status_copy = dict(status or {})
+        now = datetime.now(timezone.utc)
+        updated_fields = tuple(sorted(
+            name for name, value in snapshot.values.items()
+            if not value.carried_over and value.quality == "valid"
+        ))
+        stale_fields = tuple(sorted(
+            name for name, value in snapshot.values.items()
+            if value.carried_over and self._field_age(value, now) > self._stale_after
+        ))
+        status_copy["updated_fields"] = list(updated_fields)
+        status_copy["stale_fields"] = list(stale_fields)
         with self._lock:
             self._sequence += 1
             published = PublishedTelemetry(
@@ -129,6 +154,8 @@ class TelemetryHub:
                 source=snapshot.source.value,
                 stale=self._is_stale(snapshot, status_copy),
                 status=MappingProxyType(status_copy),
+                updated_fields=updated_fields,
+                stale_fields=stale_fields,
             )
             self._current = published
             loop, wakeup = self._loop, self._wakeup

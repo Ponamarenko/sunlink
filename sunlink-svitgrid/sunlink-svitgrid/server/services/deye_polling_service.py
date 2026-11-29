@@ -333,9 +333,14 @@ class DeyePollingService(TelemetrySource):
 
     def _run_cycle(self) -> TelemetrySnapshot:
         ts = utc_now_iso()
-        # Последние корректные расширенные значения сохраняются между циклами.
-        values: Dict[str, TelemetryValue] = dict(self._extended_values)
+        # Stage 63: переносимые расширенные значения честно помечаются как
+        # перенесённые. Общий sequence/новый timestamp цикла НЕ обновляет их.
+        values: Dict[str, TelemetryValue] = {
+            name: replace(value, carried_over=True)
+            for name, value in self._extended_values.items()
+        }
         errors: List[str] = []
+        refreshed: set[str] = set()
 
         for address, meta in sorted(self._active.items()):
             try:
@@ -360,11 +365,19 @@ class DeyePollingService(TelemetrySource):
                 quality=norm.quality.value,
                 raw_value=raw,
                 register_address=address,
+                last_updated=ts,
+                origin="active_poll",
+                carried_over=False,
             )
+            refreshed.add(meta.name)
 
         if self._extended_enabled and self._extended_queue is not None:
             extended = self._run_extended_jobs(ts)
-            values.update(extended.values)
+            for name, value in extended.values.items():
+                values[name] = replace(
+                    value, last_updated=ts, origin="extended_poll", carried_over=False
+                )
+                refreshed.add(name)
             errors.extend(extended.errors)
             self._extended_last_cycle = {
                 "enabled": True,
@@ -381,21 +394,25 @@ class DeyePollingService(TelemetrySource):
             self._stats.last_error = "; ".join(errors)
 
         if values:
-            self._connected = True
-            self._stats.success_count += 1
-            self._stats.last_success_utc = ts
+            # Старые данные остаются видимыми, но НЕ становятся свежими.
+            has_fresh = bool(refreshed)
+            if has_fresh:
+                self._connected = True
+                self._stats.success_count += 1
+                self._stats.last_success_utc = ts
             with self._state_lock:
                 self._state = (
+                    PollingState.OFFLINE if not has_fresh else
                     PollingState.DEGRADED if errors else PollingState.ONLINE
                 )
             snapshot = TelemetrySnapshot(
                 inverter_id=self._inverter_id,
                 source=self._source,
                 timestamp=ts,
-                connection_ok=True,
+                connection_ok=has_fresh,
                 values=values,
                 error="; ".join(errors) if errors else None,
-                stale=False,
+                stale=not has_fresh,
             )
             self._last_good = snapshot
             self._persist(snapshot)

@@ -75,9 +75,12 @@ class Stage60FunctionalCompletenessTest {
 
     @Test
     fun `ws merge recomputes stale and keeps inverter id`() {
-        val fresh = WebSocketLiveParser.parse(frame("\"battery_soc\":{${measurement(94.0)}}"))!!
+        val now = java.time.Instant.now()
+        val fresh = WebSocketLiveParser.parse(
+            frame("\"battery_soc\":{${measurement(94.0)}}", now.toString())
+        )!!
         val old = WebSocketLiveParser.parse(
-            frame("\"battery_soc\":{${measurement(94.0)}}", "2026-11-20T10:00:00Z")
+            frame("\"battery_soc\":{${measurement(94.0)}}", now.minusSeconds(86400).toString())
         )!!
 
         val freshMerged = LiveDataFullMapper.merge(

@@ -56,6 +56,9 @@ fun telemetryErrorNote(error: String?, hasFreshTelemetry: Boolean): String? = wh
 /** Лише підтверджені сервером значення можуть керувати анімацією потоків. */
 fun isConfirmed(item: MeasurementValueDto?, stale: Boolean): Boolean {
     if (item == null || stale) return false
+    // Stage 63: перенесённое значение остаётся доступным, но не выдаётся
+    // за обновлённое в текущем цикле — анимации и «свежие» бейджи не включаются.
+    if (item.carried_over) return false
     if (item.quality == "stale" || item.quality == "unavailable") return false
     return item.confidence in setOf("verified", "physically_verified", "corroborated", "calculated")
 }
