@@ -86,8 +86,8 @@ private fun SolarScreenContent(vm: MainViewModel) {
 
     val totalItem = telemetryValue(full, "pv", "total_power")
     val stale = full?.stale == true
-    val totalConfirmed = isConfirmed(totalItem, stale)
-    val totalPower = telemetryNumber(full, "pv", "total_power")?.takeIf { totalConfirmed }
+    // Останее корректное значение остаётся видимым; статус меняется отдельно.
+    val totalPower = telemetryDisplayNumber(totalItem)
 
     val values = solarChartValues(series[SolarPowerHistoryParam])
     val peak = values.filterNotNull().maxOrNull()
@@ -194,18 +194,11 @@ private fun PvInputCard(title: String, fallbackStatus: String, full: TelemetryFu
     val voltageItem = telemetryValue(full, "pv", "${prefix}_voltage")
     val currentItem = telemetryValue(full, "pv", "${prefix}_current")
 
-    val confirmed = isConfirmed(powerItem, stale)
-    val hasData = powerItem != null || voltageItem != null || currentItem != null
-    val status = when {
-        confirmed && (powerItem?.normalized_value ?: 0.0) > 1.0 -> "Підтверджено"
-        hasData -> "Очікування"
-        else -> "Недоступно"
-    }
-
-    // Значення підміняються лише тоді, канал підтверджено; інакше чесна «—».
-    val power = if (status == "Підтверджено") telemetryNumber(full, "pv", "${prefix}_power") else null
-    val voltage = if (status == "Підтверджено") telemetryNumber(full, "pv", "${prefix}_voltage") else null
-    val current = if (status == "Підтверджено") telemetryNumber(full, "pv", "${prefix}_current") else null
+    val status = fieldStatusLabel(powerItem, stale)
+    // Значення НЕ залежать від status: stale/очікування не прибирає число з екрана.
+    val power = telemetryDisplayNumber(powerItem)
+    val voltage = telemetryDisplayNumber(voltageItem)
+    val current = telemetryDisplayNumber(currentItem)
 
     val corner: Dp
     val container: Color

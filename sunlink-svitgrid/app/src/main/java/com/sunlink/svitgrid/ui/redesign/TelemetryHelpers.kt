@@ -74,6 +74,31 @@ fun isConfirmed(item: MeasurementValueDto?, stale: Boolean): Boolean {
     return item.confidence in setOf("verified", "physically_verified", "corroborated", "calculated")
 }
 
+/**
+ * Значення для відображення НЕ залежить від confirmation: останнє коректне
+ * число залишається на екрані, навіть якщо воно тимчасово застаріло.
+ */
+fun telemetryDisplayNumber(item: MeasurementValueDto?): Float? =
+    item?.normalized_value?.toFloat()
+
+/** Чи є поле застарілим: глобальний stale, quality або власний вік carried_over. */
+fun isFieldStale(item: MeasurementValueDto?, stale: Boolean): Boolean {
+    if (item == null || item.normalized_value == null) return false
+    if (stale || item.quality == "stale" || item.quality == "unavailable") return true
+    if (!item.carried_over) return false
+    val instant = TelemetryFreshness.instantOf(item.last_updated ?: item.timestamp)
+        ?: return true
+    return System.currentTimeMillis() - instant.toEpochMilli() > TelemetryFreshness.STALE_THRESHOLD_MS
+}
+
+/** Статус картки: значення не зникає, змінюється лише чесний підпис. */
+fun fieldStatusLabel(item: MeasurementValueDto?, stale: Boolean): String = when {
+    item == null || item.normalized_value == null -> "Недоступно"
+    isFieldStale(item, stale) -> "Дані застаріли"
+    isConfirmed(item, stale) -> "Підтверджено"
+    else -> "Оновлюється"
+}
+
 /** Розриває ряд на сегменти з індексами: null/NaN не з'єднуються лінією. */
 fun seriesSegments(values: List<Float?>): List<List<Pair<Int, Float>>> {
     val segments = mutableListOf<List<Pair<Int, Float>>>()

@@ -81,7 +81,8 @@ fun HomeScreen(
         val gridPower = telemetryNumber(full, "grid", "power")
         val loadPower = displayLoadPower(telemetryNumber(full, "load", "power"))
 
-        val pvNode = FlowNode(pv?.normalized_value?.takeIf { isConfirmed(pv, stale) }?.toFloat(), isConfirmed(pv, stale), pvFlowDirection(pv?.normalized_value?.toFloat(), isConfirmed(pv, stale)))
+        val pvConfirmed = isConfirmed(pv, stale)
+        val pvNode = FlowNode(pv?.normalized_value?.toFloat(), pvConfirmed, pvFlowDirection(pv?.normalized_value?.toFloat(), pvConfirmed))
         val batteryNode = FlowNode(
             batteryPower, isConfirmed(batteryPowerItem, stale), batteryFlowDirection(),
             secondary = listOfNotNull(
