@@ -1,6 +1,7 @@
 package com.sunlink.svitgrid.ui.redesign
 
 import com.sunlink.svitgrid.data.dto.MeasurementValueDto
+import com.sunlink.svitgrid.data.dto.TelemetryFreshness
 import com.sunlink.svitgrid.data.dto.TelemetryFullDto
 import com.sunlink.svitgrid.network.TelemetryWebSocketClient
 import java.time.Instant
@@ -53,13 +54,23 @@ fun telemetryErrorNote(error: String?, hasFreshTelemetry: Boolean): String? = wh
     else -> error
 }
 
-/** Лише підтверджені сервером значення можуть керувати анімацією потоків. */
+/**
+ * Лише підтверджені сервером значення можуть керувати анімацією потоків.
+ *
+ * Stage 70: `carried_over` НЕ означає «недостовірне». При 4 заданнях на цикл
+ * більшість розширених полів читається рідше, ніж загальний sequence snapshot.
+ * Перенесене значення залишається дійсним, поки його власний timestamp не
+ * старший за поріг (три цикли по 30 с). Старе перенесене значення — не свіже.
+ */
 fun isConfirmed(item: MeasurementValueDto?, stale: Boolean): Boolean {
     if (item == null || stale) return false
-    // Stage 63: перенесённое значение остаётся доступным, но не выдаётся
-    // за обновлённое в текущем цикле — анимации и «свежие» бейджи не включаются.
-    if (item.carried_over) return false
-    if (item.quality == "stale" || item.quality == "unavailable") return false
+    if (item.quality == "stale" || item.quality == "unavailable" || item.quality == "error") return false
+    if (item.carried_over) {
+        val instant = TelemetryFreshness.instantOf(item.last_updated ?: item.timestamp)
+            ?: return false
+        val ageMs = System.currentTimeMillis() - instant.toEpochMilli()
+        if (ageMs > TelemetryFreshness.STALE_THRESHOLD_MS) return false
+    }
     return item.confidence in setOf("verified", "physically_verified", "corroborated", "calculated")
 }
 

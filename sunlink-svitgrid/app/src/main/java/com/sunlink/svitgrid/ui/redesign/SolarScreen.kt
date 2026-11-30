@@ -92,6 +92,7 @@ private fun SolarScreenContent(vm: MainViewModel) {
     val values = solarChartValues(series[SolarPowerHistoryParam])
     val peak = values.filterNotNull().maxOrNull()
     val dailyEnergy = telemetryNumber(full, "pv", "daily_energy")
+    val totalEnergy = telemetryNumber(full, "pv", "total_energy")
 
     Column(
         modifier = Modifier
@@ -110,7 +111,7 @@ private fun SolarScreenContent(vm: MainViewModel) {
             PvInputCard("Вхід PV2", pvVariantLabel(pv2Variant), full, stale, pv2Variant, "pv2")
             PvInputCard("Вхід PV3", pvVariantLabel(pv3Variant), full, stale, pv3Variant, "pv3")
         }
-        GenerationCard(totalPower, dailyEnergy, peak, series[SolarPowerHistoryParam], values)
+        GenerationCard(totalPower, dailyEnergy, totalEnergy, peak, series[SolarPowerHistoryParam], values)
     }
 }
 
@@ -296,6 +297,7 @@ private fun PvMetric(
 private fun GenerationCard(
     totalPower: Float?,
     dailyEnergy: Float?,
+    totalEnergy: Float?,
     peak: Float?,
     series: HistorySeriesDto?,
     values: List<Float?>
@@ -314,6 +316,7 @@ private fun GenerationCard(
                 Text("Генерація сьогодні", style = SunLinkTypography.title, color = colors.textPrimary)
                 Text(
                     "За добу: ${dailyEnergy?.let { "%.1f kWh".format(it) } ?: "—"} · " +
+                        "Всього: ${totalEnergy?.let { "%.1f kWh".format(it) } ?: "—"} · " +
                         "Пік ${peak?.let { "${it.toInt()} W" } ?: "—"}",
                     style = SolarLabelSm,
                     color = colors.textSecondary
