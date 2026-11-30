@@ -52,8 +52,10 @@ class TestConflictDecisions(unittest.TestCase):
 class TestFlagsAndAllowlist(unittest.TestCase):
     def test_master_flag_never_includes_conflicts(self):
         jobs = activation.build_jobs({"SUNLINK_STAGE64_EXTENDED": "1"})
-        self.assertEqual(len(jobs), 18)
+        # Stage 72: 18 одиночных заданий заменены 4 подтверждёнными блоками.
+        self.assertEqual(len(jobs), 4)
         addresses = {j.address for j in jobs}
+        self.assertEqual(addresses, {186, 108, 96, 70})
         self.assertFalse(addresses & set(activation.BLOCKED_ADDRESSES))
         allowed = set(production_allowed_registers())
         self.assertTrue(addresses <= allowed)
@@ -64,9 +66,8 @@ class TestFlagsAndAllowlist(unittest.TestCase):
         self.assertEqual(activation.enabled_groups({}), ())
         self.assertEqual(activation.build_jobs({}), [])
         self.assertEqual(activation.build_jobs({"SUNLINK_TELEMETRY_PV": "1"})[0].group, "pv")
-        self.assertEqual(
-            {j.group for j in activation.build_jobs({"SUNLINK_TELEMETRY_GRID": "1"})}, {"grid"}
-        )
+        # 150 исключён из подтверждённых блоков Stage 72.
+        self.assertEqual(activation.build_jobs({"SUNLINK_TELEMETRY_GRID": "1"}), [])
         self.assertEqual(activation.build_jobs({"SUNLINK_TELEMETRY_LOAD": "1"}), [])
 
     def test_no_write_paths_in_stage66_source(self):
@@ -101,7 +102,7 @@ class TestScheduler(unittest.TestCase):
                 poller, {"SUNLINK_TELEMETRY_PV": "1", "SUNLINK_TELEMETRY_ENERGY": "1"}
             ))
             self.assertEqual(poller._extended_queue.jobs_per_cycle, 4)
-            self.assertEqual(len(poller._extended_queue.jobs), 17)
+            self.assertEqual(len(poller._extended_queue.jobs), 4)
         finally:
             poller.close()
 

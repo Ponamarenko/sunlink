@@ -178,10 +178,14 @@ class DeyePollingService(TelemetrySource):
             self._publish(snapshot)
             return snapshot
 
+        started = time.monotonic()
         try:
             snapshot = self._run_cycle()
         finally:
             self._cycle_lock.release()
+        with self._state_lock:
+            self._stats.cycles += 1
+            self._stats.last_cycle_ms = round((time.monotonic() - started) * 1000, 3)
         self._publish(snapshot)
         return snapshot
 
@@ -237,6 +241,9 @@ class DeyePollingService(TelemetrySource):
             self.attach_extended_queue(queue)
             return
         self._extended_queue.extend(list(jobs))
+        self._extended_queue.jobs_per_cycle = max(
+            self._extended_queue.jobs_per_cycle, jobs_per_cycle
+        )
         self._extended_last_cycle = {
             "enabled": True,
             "jobs": len(self._extended_queue.jobs),
@@ -319,12 +326,9 @@ class DeyePollingService(TelemetrySource):
     def _poll_loop(self) -> None:
         while not self._stop_event.is_set():
             was_connected = self._connected
-            started = time.monotonic()
-            self.read()
-            elapsed_ms = round((time.monotonic() - started) * 1000, 1)
+            self.read()  # длительность цикла измеряется внутри read()
             with self._state_lock:
-                self._stats.cycles += 1
-                self._stats.last_cycle_ms = elapsed_ms
+                elapsed_ms = self._stats.last_cycle_ms or 0.0
                 if elapsed_ms / 1000.0 > self._poll_interval:
                     self._stats.missed_cycles += 1
             if not self._connected:
@@ -358,7 +362,11 @@ class DeyePollingService(TelemetrySource):
         # Stage 63: переносимые расширенные значения честно помечаются как
         # перенесённые. Общий sequence/новый timestamp цикла НЕ обновляет их.
         values: Dict[str, TelemetryValue] = {
-            name: replace(value, carried_over=True)
+            name: replace(
+                value,
+                carried_over=True,
+                last_updated=value.last_updated or value.timestamp,
+            )
             for name, value in self._extended_values.items()
         }
         errors: List[str] = []
@@ -404,9 +412,11 @@ class DeyePollingService(TelemetrySource):
             self._extended_last_cycle = {
                 "enabled": True,
                 "jobs": len(self._extended_queue.jobs),
+                "jobs_per_cycle": self._extended_queue.jobs_per_cycle,
                 "executed": extended.executed,
                 "errors": extended.errors,
                 "dry_run": False,
+                "blocks": self._extended_queue.stats_snapshot(),
             }
 
         if errors:
@@ -465,16 +475,15 @@ class DeyePollingService(TelemetrySource):
         for job in queue.next_jobs():
             if self._stop_event.is_set():
                 break
-            stats = queue.stats[job.address]
-            stats.attempts += 1
+            queue.record_attempt(job.address)
             reason = queue.validate_job(job)
             if reason is not None:
-                stats.failures += 1
-                stats.last_error = reason
+                queue.record_failure(job.address, reason, 0.0)
                 result.errors.append(f"reg {job.address}: {reason}")
                 continue
             registers = None
             last_error: Optional[str] = None
+            started = time.monotonic()
             for attempt in range(job.max_retries + 1):
                 try:
                     registers = self._client.read_holding_registers(
@@ -487,22 +496,20 @@ class DeyePollingService(TelemetrySource):
                     last_error = type(exc).__name__
                 if self._stop_event.is_set():
                     break
+            elapsed_ms = (time.monotonic() - started) * 1000.0
             if registers is None:
-                stats.failures += 1
-                stats.last_error = last_error
+                queue.record_failure(job.address, last_error or "read failed", elapsed_ms)
                 result.errors.append(f"reg {job.address}: {last_error}")
                 continue
             values, decode_errors = queue.decode(job, registers, timestamp)
             result.values.update(values)
             self._extended_values.update(values)
             result.errors.extend(decode_errors)
-            if decode_errors:
-                stats.failures += 1
-                stats.last_error = "; ".join(decode_errors)
-            else:
-                stats.successes += 1
-                stats.last_error = None
+            if values:
+                queue.record_success(job.address, elapsed_ms)
                 result.executed.append(job.address)
+            if decode_errors:
+                queue.record_failure(job.address, "; ".join(decode_errors), elapsed_ms)
         return result
 
     def _persist(self, snapshot: TelemetrySnapshot) -> None:

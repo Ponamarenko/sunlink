@@ -27,6 +27,39 @@ LEGACY_FLAG = "SUNLINK_STAGE64_EXTENDED"
 
 
 @dataclass(frozen=True)
+class BlockSpec:
+    """Один FC03-блок вместо набора одиночных заданий."""
+
+    block_id: str
+    address: int
+    count: int
+    group: str
+    parameters: tuple[str, ...]
+    confidence: str
+
+
+# Stage 72: только подтверждённые адреса из Stage 64/65/71. Регистр 150
+# намеренно исключён: его масштаб не подтверждён и в UI он «Перевіряється».
+BLOCK_SPECS: tuple[BlockSpec, ...] = (
+    BlockSpec("pv_power", 186, 3, "pv", ("pv1_power", "pv2_power", "pv3_power"), "CONFIRMED_MODEL"),
+    BlockSpec(
+        "pv_analog", 108, 7, "pv",
+        ("daily_pv_energy", "pv1_voltage", "pv1_current",
+         "pv2_voltage", "pv2_current", "pv3_voltage", "pv3_current"),
+        "CONFIRMED_FAMILY",
+    ),
+    BlockSpec("pv_total", 96, 2, "pv", ("total_pv_energy_low",), "CONFIRMED_FAMILY"),
+    BlockSpec(
+        "energy", 70, 8, "energy",
+        ("daily_battery_charge", "daily_battery_discharge",
+         "total_battery_charge_low", "total_battery_discharge_low",
+         "daily_grid_import", "daily_grid_export"),
+        "CONFIRMED_FAMILY",
+    ),
+)
+
+
+@dataclass(frozen=True)
 class ParameterSpec:
     parameter: str
     address: int
@@ -90,24 +123,33 @@ def enabled_groups(environ: Optional[Mapping[str, str]] = None) -> Tuple[str, ..
 
 
 def build_jobs(environ: Optional[Mapping[str, str]] = None) -> list[ReadJob]:
-    """ReadJob-ы только для разрешённых адресов; пусто при выключенных флагах."""
+    """Четыре блочных FC03-задания вместо 18 одиночных.
+
+    Каждый блок читается максимум за один цикл при jobs_per_cycle=4.
+    Повторные попытки отключены: ошибка обрабатывается cooldown'ом очереди.
+    """
     env = environ if environ is not None else os.environ
     allowed = production_allowed_registers()
+    active = set(enabled_groups(env))
     jobs: list[ReadJob] = []
-    for group in enabled_groups(env):
-        for spec in SPECS[group]:
-            if spec.address in BLOCKED_ADDRESSES or spec.address not in allowed:
-                continue
-            register = allowed[spec.address]
-            jobs.append(ReadJob(
-                address=spec.address,
-                count=spec.register_count,
-                group=group,
-                priority=10 + spec.address,
-                data_type=register.data_type,
-                confidence=spec.confidence,
-                production_eligible=True,
-            ))
+    for order, spec in enumerate(BLOCK_SPECS):
+        if spec.group not in active:
+            continue
+        if spec.address in BLOCKED_ADDRESSES or spec.address not in allowed:
+            continue
+        register = allowed[spec.address]
+        jobs.append(ReadJob(
+            address=spec.address,
+            count=spec.count,
+            group=spec.group,
+            priority=10 + order,
+            data_type=register.data_type,
+            confidence=spec.confidence,
+            production_eligible=True,
+            max_retries=0,  # один FC03 на блок; cooldown вместо immediate retry
+            block_id=spec.block_id,
+            parameter_names=spec.parameters,
+        ))
     return jobs
 
 
@@ -131,6 +173,6 @@ def attach_to_poller(poller, environ: Optional[Mapping[str, str]] = None) -> boo
 
 __all__ = [
     "GROUP_FLAGS", "LEGACY_FLAG", "SPECS", "BLOCKED_ADDRESSES",
-    "ParameterSpec", "enabled_groups", "build_jobs", "build_queue",
-    "attach_to_poller",
+    "ParameterSpec", "BlockSpec", "BLOCK_SPECS",
+    "enabled_groups", "build_jobs", "build_queue", "attach_to_poller",
 ]

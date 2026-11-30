@@ -57,7 +57,8 @@ class TestFeatureFlags(unittest.TestCase):
         grid = activation.build_jobs({"SUNLINK_TELEMETRY_GRID": "1"})
         energy = activation.build_jobs({"SUNLINK_TELEMETRY_ENERGY": "1"})
         self.assertTrue(pv)
-        self.assertEqual([j.address for j in grid], [150])
+        # Stage 72: 150 намеренно исключён — масштаб не подтверждён, UI hides it.
+        self.assertEqual([j.address for j in grid], [])
         self.assertTrue(energy)
         self.assertFalse({j.address for j in pv} & {j.address for j in energy})
         # Load group intentionally has no confirmed parameters.
@@ -78,7 +79,9 @@ class TestFeatureFlags(unittest.TestCase):
         for job in jobs:
             self.assertEqual(job.function_code, 3)
             self.assertTrue(job.production_eligible)
-            self.assertIn(job.count, (1, 2))
+            self.assertIn(job.count, (2, 3, 7, 8))
+            self.assertTrue(job.is_block)
+            self.assertTrue(job.parameter_names)
 
 
 class TestPollingIntegration(unittest.TestCase):
@@ -96,9 +99,10 @@ class TestPollingIntegration(unittest.TestCase):
         original_read = transport.read_holding_registers
 
         def read_with_words(address, count=1, device_id=1):
-            if count == 2:
+            transport.request_count += 1
+            if activation.BLOCK_SPECS:  # block FC03 returns all words of the range
                 return Fc03Result([
-                    REGISTERS.get(address, 0), REGISTERS.get(address + 1, 0)
+                    REGISTERS.get(address + i, 0) for i in range(count)
                 ])
             return original_read(address, count, device_id)
 
