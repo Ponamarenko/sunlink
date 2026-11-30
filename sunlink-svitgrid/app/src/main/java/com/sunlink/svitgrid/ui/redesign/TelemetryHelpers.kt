@@ -132,6 +132,14 @@ fun displayLoadPower(value: Float?): Float? = value
 fun isBalanceComplete(values: List<Float?>): Boolean =
     values.size == 4 && values.all { it != null && !it.isNaN() && !it.isInfinite() }
 
+/**
+ * Stage 68: production register 150 returned ~75.8 V while the model's own
+ * table reports ~231.7 V. Until scaling/semantics are confirmed, this field
+ * must never be rendered as a trustworthy grid voltage.
+ */
+fun isUnverifiedGridVoltage(category: String, field: String): Boolean =
+    category == "grid" && field == "voltage_l1"
+
 /** SOC must be a physically valid percentage. Production history may contain bad samples. */
 fun isValidSoc(value: Float?): Boolean =
     value != null && !value.isNaN() && !value.isInfinite() && value >= 0f && value <= 100f

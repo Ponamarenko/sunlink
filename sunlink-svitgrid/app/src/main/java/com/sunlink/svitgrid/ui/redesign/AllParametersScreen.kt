@@ -296,16 +296,19 @@ private fun CatalogueRow(item: ParamItem, globalStale: Boolean, offline: Boolean
         confidence = value?.confidence,
         online = if (offline) false else null
     )
-    val unavailable = number == null || value?.quality == "unavailable"
+    val unverified = isUnverifiedGridVoltage(item.category, item.apiName)
+    val unavailable = number == null || value?.quality == "unavailable" || unverified
     val modelCompatible = value?.confidence == "model_compatible"
 
     val status = when {
+        unverified -> "Перевіряється"
         unavailable -> "Недоступно"
         stale || freshness == Freshness.STALE -> "Застаріло"
         modelCompatible -> "Сумісне з моделлю"
         else -> telemetryLabel(value)
     }
     val statusColor = when {
+        unverified -> colors.warning
         unavailable -> colors.textSecondary
         stale || freshness == Freshness.STALE -> colors.load
         freshness == Freshness.PROVISIONAL -> colors.warning
@@ -313,6 +316,7 @@ private fun CatalogueRow(item: ParamItem, globalStale: Boolean, offline: Boolean
         else -> colors.battery
     }
     val dotColor = when {
+        unverified -> colors.warning
         unavailable -> colors.offline
         stale || freshness == Freshness.STALE -> colors.load
         modelCompatible -> colors.primary

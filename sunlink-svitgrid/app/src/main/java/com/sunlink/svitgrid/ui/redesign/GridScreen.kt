@@ -48,7 +48,9 @@ fun GridScreen(vm: MainViewModel = viewModel(), onNavigate: (String) -> Unit = {
 
     LaunchedEffect(Unit) { vm.loadFullTelemetry() }
 
-    val gridFields = listOf("power", "voltage_l1", "frequency", "current_l1")
+    // voltage_l1 виключено: значення з регістру 150 не підтверджено
+    // (75.8 В у production проти ~231.7 В у таблиці моделі).
+    val gridFields = listOf("power", "frequency", "current_l1")
     val hasGridData = gridFields.any { telemetryNumber(full, "grid", it) != null }
     val accent = if (hasGridData) colors.warning else colors.grid
     val powerItem = telemetryValue(full, "grid", "power")
@@ -295,7 +297,8 @@ private fun gridParameterValue(value: Float?, field: String): String {
     if (value == null) return "—"
     return when (field) {
         "power" -> gridValue(value, "W")
-        "voltage_l1" -> gridValue(value, "V")
+        // Масштаб/семантика registers 150 не підтверджені — не показуємо як достовірне.
+        "voltage_l1" -> "Перевіряється"
         "frequency" -> gridValue(value, "Гц")
         "current_l1" -> gridValue(value, "A")
         else -> "%.2f".format(value)
@@ -303,6 +306,7 @@ private fun gridParameterValue(value: Float?, field: String): String {
 }
 
 private fun gridParameterCaption(full: TelemetryFullDto?, field: String): String {
+    if (isUnverifiedGridVoltage("grid", field)) return "Не підтверджено масштаб"
     if (telemetryNumber(full, "grid", field) == null) return "Недоступно"
     return telemetryLabel(telemetryValue(full, "grid", field))
 }
