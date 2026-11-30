@@ -50,7 +50,7 @@ Stage 64 api и `stage64_groups.py` сохранены без изменений
 ## 4. Freshness и цепочка
 
 - Каждое новое значение приходит через `ExtendedJobQueue.decode()` → `TelemetryValue` с исходным `timestamp`; Stage 63 poller ставит `origin="extended_poll"`, `carried_over=false`, `last_updated=ts` только для реально прочитанных в цикле заданий.
-- При круговом опросе вопросы с `jobs_per_cycle=4` и интервалом 30 с: PV обновляется примерно раз в 82 с, ENERGY ~45 с, GRID ~30 с. При одновременном включении всех трёх групп (18 заданий) полный круг ~135 с — это оценка, а не изменение production.
+- ~~При круговом опросе вопросы с `jobs_per_cycle=4` и интервалом 30 с: PV обновляется примерно раз в 82 с, ENERGY ~45 с, GRID ~30 с. При одновременном включении всех трёх групп (18 заданий) полный круг ~135 с.~~ **Коррекция Stage 66:** фактически `attach_more_jobs()` создавал очередь с `jobs_per_cycle=2`, поэтому реальные значения были 180/90/30/270 с. После исправления Stage 66 (`jobs_per_cycle=4`) — 90/60/30/150 с. Подробности в `stage66-telemetry-validation.md`.
 - `TelemetryHub` продолжает публиковать `sequence`, `stale`, `last_success`, `last_error`, `updated_fields`, `stale_fields`; `carried_over` позволяет честно отличать старые extended-значения от новых. REST и WS читают один и тот же snapshot; лишних FC03 из handlers нет.
 
 ## 5. Android

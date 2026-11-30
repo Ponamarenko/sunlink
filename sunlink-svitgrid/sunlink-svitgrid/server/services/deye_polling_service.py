@@ -223,12 +223,18 @@ class DeyePollingService(TelemetrySource):
             "dry_run": dry_run,
         }
 
-    def attach_more_jobs(self, jobs: List[object]) -> None:
-        """Stage 65: расширить существующую очередь заданий без второго poller."""
+    def attach_more_jobs(self, jobs: List[object], jobs_per_cycle: int = 4) -> None:
+        """Stage 65: расширить существующую очередь заданий без второго poller.
+
+        Stage 66: явно задаём jobs_per_cycle=4. Ранее использовался default=2,
+        из-за чего отчёт Stage 65 занижал время обновления групп.
+        """
         if not jobs:
             return
         if self._extended_queue is None:
-            self.attach_extended_queue(ExtendedJobQueue(list(jobs)))
+            queue = ExtendedJobQueue(list(jobs), jobs_per_cycle=jobs_per_cycle)
+            queue.jobs_per_cycle = max(1, jobs_per_cycle)
+            self.attach_extended_queue(queue)
             return
         self._extended_queue.extend(list(jobs))
         self._extended_last_cycle = {
