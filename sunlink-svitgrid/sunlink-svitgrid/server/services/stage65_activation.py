@@ -22,8 +22,11 @@ GROUP_FLAGS: Dict[str, str] = {
     "grid": "SUNLINK_TELEMETRY_GRID",
     "load": "SUNLINK_TELEMETRY_LOAD",
     "energy": "SUNLINK_TELEMETRY_ENERGY",
+    # Stage 74: отдельный флаг, по умолчанию ВЫКЛЮЧЕН. Не входит в legacy master.
+    "battery": "SUNLINK_TELEMETRY_BATTERY",
 }
 LEGACY_FLAG = "SUNLINK_STAGE64_EXTENDED"
+LEGACY_GROUPS = ("pv", "grid", "load", "energy")
 
 
 @dataclass(frozen=True)
@@ -56,6 +59,8 @@ BLOCK_SPECS: tuple[BlockSpec, ...] = (
          "daily_grid_import", "daily_grid_export"),
         "CONFIRMED_FAMILY",
     ),
+    # Stage 74: единственный новый подтверждённый адрес (183). Отдельный флаг.
+    BlockSpec("battery_voltage", 183, 1, "battery", ("battery_voltage",), "CONFIRMED_MODEL"),
 )
 
 
@@ -100,6 +105,7 @@ SPECS: Dict[str, Tuple[ParameterSpec, ...]] = {
         ParameterSpec("daily_grid_import", 76, 1, "kWh", "CONFIRMED_FAMILY"),
         ParameterSpec("daily_grid_export", 77, 1, "kWh", "CONFIRMED_FAMILY"),
     ),
+    "battery": (ParameterSpec("battery_voltage", 183, 1, "V", "CONFIRMED_MODEL"),),
 }
 
 # Адреса, которые никогда не попадают в задания Stage 65.
@@ -116,10 +122,11 @@ def _flag_enabled(name: str, environ: Mapping[str, str]) -> bool:
 def enabled_groups(environ: Optional[Mapping[str, str]] = None) -> Tuple[str, ...]:
     env = environ if environ is not None else os.environ
     legacy = env.get(LEGACY_FLAG, "0").strip().lower() in ("1", "true", "yes")
-    return tuple(
+    selected = tuple(
         name for name in GROUP_FLAGS
-        if legacy or _flag_enabled(name, env)
-    ) if legacy or any(_flag_enabled(n, env) for n in GROUP_FLAGS) else ()
+        if (legacy and name in LEGACY_GROUPS) or _flag_enabled(name, env)
+    )
+    return selected
 
 
 def build_jobs(environ: Optional[Mapping[str, str]] = None) -> list[ReadJob]:
@@ -172,7 +179,7 @@ def attach_to_poller(poller, environ: Optional[Mapping[str, str]] = None) -> boo
 
 
 __all__ = [
-    "GROUP_FLAGS", "LEGACY_FLAG", "SPECS", "BLOCKED_ADDRESSES",
+    "GROUP_FLAGS", "LEGACY_FLAG", "LEGACY_GROUPS", "SPECS", "BLOCKED_ADDRESSES",
     "ParameterSpec", "BlockSpec", "BLOCK_SPECS",
     "enabled_groups", "build_jobs", "build_queue", "attach_to_poller",
 ]

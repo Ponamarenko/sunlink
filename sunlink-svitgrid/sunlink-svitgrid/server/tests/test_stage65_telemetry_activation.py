@@ -71,7 +71,9 @@ class TestFeatureFlags(unittest.TestCase):
         self.assertIn("energy", groups)
 
     def test_no_blocked_or_conflicting_addresses(self):
-        jobs = activation.build_jobs({flag: "1" for flag in activation.GROUP_FLAGS.values()})
+        jobs = activation.build_jobs({
+            activation.GROUP_FLAGS[name]: "1" for name in ("pv", "grid", "load", "energy")
+        })
         addresses = {j.address for j in jobs}
         self.assertFalse(addresses & activation.BLOCKED_ADDRESSES)
         for addr in (79, 84, 85, 90, 91, 169, 175, 178, 190, 191, 192, 81, 82):

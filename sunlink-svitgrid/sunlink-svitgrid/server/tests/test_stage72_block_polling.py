@@ -33,7 +33,11 @@ REGISTERS = {
     96: 7851, 97: 0,
     70: 140, 71: 35, 72: 6655, 73: 0, 74: 6311, 75: 0, 76: 208, 77: 0,
 }
-FLAGS = {flag: "1" for flag in activation.GROUP_FLAGS.values()}
+# Production Stage 73 flags: battery requires a separate opt-in (Stage 74).
+FLAGS = {
+    activation.GROUP_FLAGS[name]: "1"
+    for name in ("pv", "grid", "load", "energy")
+}
 
 
 class BlockTransport(MockFc03Transport):
