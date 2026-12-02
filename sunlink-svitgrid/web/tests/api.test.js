@@ -1,0 +1,43 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { ApiClient, toWsUrl } from "../src/api.js";
+import { normalizeBaseUrl, loadBaseUrl, saveBaseUrl } from "../src/config.js";
+
+test("https base becomes wss /ws", () => {
+  assert.equal(toWsUrl("https://sunlink.pp.ua:9443"), "wss://sunlink.pp.ua:9443/ws");
+  assert.equal(toWsUrl("http://127.0.0.1:8800"), "ws://127.0.0.1:8800/ws");
+});
+
+test("config normalizes and persists base URL without secrets", () => {
+  const store = new Map();
+  const storage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
+  assert.equal(normalizeBaseUrl("sunlink.pp.ua:9443/"), "https://sunlink.pp.ua:9443");
+  assert.equal(saveBaseUrl("http://127.0.0.1:8800", storage), "http://127.0.0.1:8800");
+  assert.equal(loadBaseUrl(storage), "http://127.0.0.1:8800");
+});
+
+test("REST request uses existing endpoints and optional API key", async () => {
+  const calls = [];
+  const fetchImpl = async (url, options) => {
+    calls.push({ url, headers: options.headers });
+    return { ok: true, json: async () => ({ ok: true }) };
+  };
+  const client = new ApiClient("https://sunlink.pp.ua:9443", { fetchImpl, apiKey: "test-key" });
+  await client.getFull();
+  await client.getHistory("pv_total_power", "24h");
+  assert.equal(calls[0].url, "https://sunlink.pp.ua:9443/api/telemetry/full");
+  assert.equal(calls[1].url, "https://sunlink.pp.ua:9443/api/history/series?parameter=pv_total_power&period=24h");
+  assert.equal(calls[0].headers["X-API-Key"], "test-key");
+});
+
+test("connect uses only the shared WebSocket endpoint", () => {
+  const opened = [];
+  class FakeSocket {
+    constructor(url) { opened.push(url); }
+    close() {}
+  }
+  const client = new ApiClient("https://sunlink.pp.ua:9443", { websocketImpl: FakeSocket });
+  client.connect(() => {}, () => {});
+  assert.deepEqual(opened, ["wss://sunlink.pp.ua:9443/ws"]);
+  client.stop();
+});

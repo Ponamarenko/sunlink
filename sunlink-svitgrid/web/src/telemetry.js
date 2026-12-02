@@ -1,0 +1,108 @@
+export const FLAT_TO_FULL = {
+  battery_soc: ["battery.soc"],
+  battery_voltage: ["battery.voltage"],
+  battery_current: ["battery.current"],
+  battery_power: ["battery.power"],
+  battery_temperature: ["battery.temperature"],
+  battery_status: ["battery.status", "status.battery"],
+  daily_battery_charge: ["battery.daily_charge_energy"],
+  daily_battery_discharge: ["battery.daily_discharge_energy"],
+  total_battery_charge_low: ["battery.total_charge_energy"],
+  total_battery_discharge_low: ["battery.total_discharge_energy"],
+  pv1_voltage: ["pv.pv1_voltage"], pv1_current: ["pv.pv1_current"], pv1_power: ["pv.pv1_power"],
+  pv2_voltage: ["pv.pv2_voltage"], pv2_current: ["pv.pv2_current"], pv2_power: ["pv.pv2_power"],
+  pv3_voltage: ["pv.pv3_voltage"], pv3_current: ["pv.pv3_current"], pv3_power: ["pv.pv3_power"],
+  pv_total_power: ["pv.total_power"],
+  daily_pv_energy: ["pv.daily_energy", "energy.daily_generation"],
+  total_pv_energy_low: ["pv.total_energy", "energy.total_generation"],
+  grid_voltage_l1: ["grid.voltage_l1"],
+  grid_frequency: ["grid.frequency"],
+  grid_power: ["grid.power"],
+  daily_grid_import: ["grid.import_energy", "energy.daily_grid_import"],
+  daily_grid_export: ["grid.export_energy", "energy.daily_grid_export"],
+  load_power: ["load.power"],
+};
+
+export function numeric(item) {
+  if (!item || item.normalized_value === null || item.normalized_value === undefined) return null;
+  const value = Number(item.normalized_value);
+  return Number.isFinite(value) ? value : null;
+}
+
+export function field(full, path) {
+  if (!full?.categories) return null;
+  const [category, name] = path.split(".");
+  return full.categories[category]?.[name] ?? null;
+}
+
+export function applyWsFrame(full, frame) {
+  if (!frame || frame.type !== "live_data") return full;
+  const categories = {};
+  for (const [category, fields] of Object.entries(full?.categories || {})) {
+    categories[category] = { ...(fields || {}) };
+  }
+  for (const [parameter, measurement] of Object.entries(frame.data || {})) {
+    for (const target of FLAT_TO_FULL[parameter] || []) {
+      const [category, name] = target.split(".");
+      categories[category] ||= {};
+      categories[category][name] = {
+        raw_value: measurement.raw_value ?? null,
+        normalized_value: measurement.normalized_value ?? null,
+        unit: measurement.unit ?? null,
+        confidence: measurement.confidence ?? null,
+        quality: measurement.quality ?? null,
+        address: measurement.address ?? null,
+        timestamp: measurement.last_updated || measurement.timestamp || null,
+        verification: measurement.verification ?? null,
+        last_updated: measurement.last_updated ?? null,
+        origin: measurement.origin ?? null,
+        carried_over: Boolean(measurement.carried_over),
+      };
+    }
+  }
+  const status = frame.status || {};
+  return {
+    ...(full || {}),
+    source: status.source || full?.source || null,
+    timestamp: status.last_update || frame.timestamp || full?.timestamp || null,
+    connection_status: status.connection_status ?? full?.connection_status ?? null,
+    stale: status.stale ?? full?.stale ?? false,
+    inverter_id: status.inverter_id || full?.inverter_id || null,
+    sequence: frame.sequence ?? full?.sequence ?? null,
+    categories,
+  };
+}
+
+export function deriveStatus(full, quality, transportState) {
+  const stale = Boolean(full?.stale || quality?.stale);
+  const offline = full?.connection_status === false || transportState === "unavailable";
+  const reconnecting = transportState === "reconnecting" || transportState === "connecting";
+  let label = "Дані актуальні";
+  let tone = "ok";
+  if (offline || transportState === "unavailable") {
+    label = "Немає з'єднання"; tone = "bad";
+  } else if (stale || reconnecting) {
+    label = "Дані застаріли"; tone = "warn";
+  }
+  return {
+    stale, offline, reconnecting, label, tone,
+    sequence: full?.sequence ?? quality?.sequence ?? null,
+    lastSuccess: quality?.last_success || null,
+    lastError: quality?.last_error || null,
+  };
+}
+
+export function buildDiagram(full) {
+  const n = (path) => numeric(field(full, path));
+  return {
+    pv: n("pv.total_power"),
+    batterySoc: n("battery.soc"),
+    batteryPower: n("battery.power"),
+    load: n("load.power"),
+    grid: n("grid.power"),
+    gridImportEnergy: n("grid.import_energy"),
+    gridExportEnergy: n("grid.export_energy"),
+    chargeEnergy: n("battery.daily_charge_energy"),
+    dischargeEnergy: n("battery.daily_discharge_energy"),
+  };
+}

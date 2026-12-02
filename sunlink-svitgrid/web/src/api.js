@@ -1,0 +1,104 @@
+import { normalizeBaseUrl } from "./config.js";
+
+export function toWsUrl(baseUrl) {
+  const url = new URL(normalizeBaseUrl(baseUrl));
+  url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+  url.pathname = "/ws";
+  url.search = "";
+  url.hash = "";
+  return url.toString();
+}
+
+export class ApiClient {
+  constructor(baseUrl, options = {}) {
+    this.baseUrl = normalizeBaseUrl(baseUrl);
+    this.apiKey = options.apiKey || "";
+    this.fetchImpl = options.fetchImpl || (typeof fetch === "function" ? fetch : null);
+    this.WebSocketImpl = options.websocketImpl ||
+      (typeof WebSocket === "function" ? WebSocket : null);
+    this.socket = null;
+    this.reconnectTimer = null;
+    this.reconnectDelayMs = 1000;
+    this.stopped = false;
+  }
+
+  setBaseUrl(baseUrl) {
+    this.baseUrl = normalizeBaseUrl(baseUrl);
+  }
+
+  headers() {
+    const headers = { Accept: "application/json" };
+    if (this.apiKey) headers["X-API-Key"] = this.apiKey;
+    return headers;
+  }
+
+  async request(path, signal) {
+    if (!this.fetchImpl) throw new Error("fetch is not available");
+    const response = await this.fetchImpl(`${this.baseUrl}${path}`, {
+      headers: this.headers(),
+      signal,
+    });
+    if (!response.ok) throw new Error(`HTTP ${response.status} for ${path}`);
+    return response.json();
+  }
+
+  getFull(signal) { return this.request("/api/telemetry/full", signal); }
+  getQuality(signal) { return this.request("/api/telemetry/quality", signal); }
+  getCatalog(signal) { return this.request("/api/telemetry/catalog", signal); }
+  getStatus(signal) { return this.request("/status", signal); }
+
+  getHistory(parameter, period = "24h", signal) {
+    const query = new URLSearchParams({ parameter, period });
+    return this.request(`/api/history/series?${query.toString()}`, signal);
+  }
+
+  connect(onMessage, onState) {
+    this.stop();
+    this.stopped = false;
+    this.reconnectDelayMs = 1000;
+    if (!this.WebSocketImpl) {
+      onState?.({ state: "unavailable", detail: "WebSocket недоступний у цьому середовищі" });
+      return;
+    }
+    const open = () => {
+      if (this.stopped) return;
+      onState?.({ state: "connecting" });
+      const socket = new this.WebSocketImpl(toWsUrl(this.baseUrl));
+      this.socket = socket;
+      socket.onopen = () => {
+        this.reconnectDelayMs = 1000;
+        onState?.({ state: "open" });
+      };
+      socket.onmessage = (event) => {
+        try {
+          onMessage?.(JSON.parse(event.data));
+        } catch (error) {
+          onState?.({ state: "error", detail: `Invalid frame: ${error.message}` });
+        }
+      };
+      socket.onerror = () => onState?.({ state: "error", detail: "WebSocket error" });
+      socket.onclose = () => {
+        this.socket = null;
+        if (this.stopped) return;
+        onState?.({ state: "reconnecting", detail: `Дані застаріли · повтор через ${Math.round(this.reconnectDelayMs / 1000)} с` });
+        this.reconnectTimer = setTimeout(() => {
+          this.reconnectTimer = null;
+          open();
+        }, this.reconnectDelayMs);
+        this.reconnectDelayMs = Math.min(this.reconnectDelayMs * 2, 30000);
+      };
+    };
+    open();
+  }
+
+  stop() {
+    this.stopped = true;
+    if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
+    this.reconnectTimer = null;
+    if (this.socket) {
+      this.socket.onclose = null;
+      this.socket.close();
+      this.socket = null;
+    }
+  }
+}
