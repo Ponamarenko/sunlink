@@ -59,8 +59,8 @@ BLOCK_SPECS: tuple[BlockSpec, ...] = (
          "daily_grid_import", "daily_grid_export"),
         "CONFIRMED_FAMILY",
     ),
-    # Stage 74: единственный новый подтверждённый адрес (183). Отдельный флаг.
-    BlockSpec("battery_voltage", 183, 1, "battery", ("battery_voltage",), "CONFIRMED_MODEL"),
+    # Stage 75: battery voltage 183 НЕ отдельный блок. Он читается одним FC03
+    # вместе с SOC 184 внутри активного цикла (см. DeyePollingService).
 )
 
 
@@ -105,7 +105,8 @@ SPECS: Dict[str, Tuple[ParameterSpec, ...]] = {
         ParameterSpec("daily_grid_import", 76, 1, "kWh", "CONFIRMED_FAMILY"),
         ParameterSpec("daily_grid_export", 77, 1, "kWh", "CONFIRMED_FAMILY"),
     ),
-    "battery": (ParameterSpec("battery_voltage", 183, 1, "V", "CONFIRMED_MODEL"),),
+    # Battery voltage belongs to the merged active read 183-184, not to a block.
+    "battery": (),
 }
 
 # Адреса, которые никогда не попадают в задания Stage 65.
@@ -117,6 +118,11 @@ BLOCKED_ADDRESSES = frozenset({
 
 def _flag_enabled(name: str, environ: Mapping[str, str]) -> bool:
     return environ.get(GROUP_FLAGS[name], "0").strip().lower() in ("1", "true", "yes")
+
+
+def battery_voltage_enabled(environ: Optional[Mapping[str, str]] = None) -> bool:
+    """Stage 75: только прямой флаг; master flag не включает Battery Voltage."""
+    return _flag_enabled("battery", environ if environ is not None else os.environ)
 
 
 def enabled_groups(environ: Optional[Mapping[str, str]] = None) -> Tuple[str, ...]:
@@ -181,5 +187,5 @@ def attach_to_poller(poller, environ: Optional[Mapping[str, str]] = None) -> boo
 __all__ = [
     "GROUP_FLAGS", "LEGACY_FLAG", "LEGACY_GROUPS", "SPECS", "BLOCKED_ADDRESSES",
     "ParameterSpec", "BlockSpec", "BLOCK_SPECS",
-    "enabled_groups", "build_jobs", "build_queue", "attach_to_poller",
+    "battery_voltage_enabled", "enabled_groups", "build_jobs", "build_queue", "attach_to_poller",
 ]

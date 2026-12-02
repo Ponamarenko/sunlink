@@ -27,29 +27,23 @@ class TestRemainingCandidates(unittest.TestCase):
     def test_battery_flag_default_off_and_independent(self):
         self.assertFalse(activation._flag_enabled("battery", {}))
         self.assertEqual(activation.build_jobs({}), [])
-        battery = activation.build_jobs({"SUNLINK_TELEMETRY_BATTERY": "1"})
-        self.assertEqual(len(battery), 1)
-        self.assertEqual(battery[0].address, 183)
-        self.assertEqual(battery[0].count, 1)
-        self.assertEqual(battery[0].block_id, "battery_voltage")
-        self.assertEqual(battery[0].parameter_names, ("battery_voltage",))
-        # Legacy master flag does not silently enable new Stage 74 group.
-        self.assertNotIn(183, [j.address for j in activation.build_jobs(
-            {"SUNLINK_STAGE64_EXTENDED": "1"}
-        )])
+        # Stage 75: battery voltage is NOT a fifth block; it is merged with SOC.
+        self.assertEqual(activation.build_jobs({"SUNLINK_TELEMETRY_BATTERY": "1"}), [])
+        self.assertTrue(activation.battery_voltage_enabled({"SUNLINK_TELEMETRY_BATTERY": "1"}))
+        self.assertFalse(activation.battery_voltage_enabled({"SUNLINK_STAGE64_EXTENDED": "1"}))
 
     def test_battery_voltage_decode_is_confirmed_and_scaled(self):
         transport = BlockTransport({184: 94, 183: 5322})
         transport.connected = True
         poller = DeyePollingService(ReadOnlyModbusClient(transport))
-        activation.attach_to_poller(poller, {"SUNLINK_TELEMETRY_BATTERY": "1"})
+        poller.set_battery_voltage_enabled(True)
         try:
             snap = poller.read()
             item = snap.values["battery_voltage"]
             self.assertAlmostEqual(item.normalized_value, 53.22, places=2)
             self.assertEqual(item.unit, "V")
             self.assertEqual(item.confidence, "physically_verified")
-            self.assertEqual(item.origin, "extended_poll")
+            self.assertEqual(item.origin, "active_poll_merged")
             self.assertEqual(item.register_address, 183)
             self.assertFalse(item.carried_over)
         finally:
@@ -74,7 +68,7 @@ class TestRemainingCandidates(unittest.TestCase):
         transport = BlockTransport({184: 94, 183: 5322})
         transport.connected = True
         poller = DeyePollingService(ReadOnlyModbusClient(transport))
-        activation.attach_to_poller(poller, {"SUNLINK_TELEMETRY_BATTERY": "1"})
+        poller.set_battery_voltage_enabled(True)
         try:
             good = poller.read()
             transport.fail_addresses = {183}
@@ -83,11 +77,11 @@ class TestRemainingCandidates(unittest.TestCase):
             self.assertEqual(item.normalized_value, good.values["battery_voltage"].normalized_value)
             self.assertEqual(item.last_updated, good.values["battery_voltage"].last_updated)
             self.assertTrue(item.carried_over)
-            # SOC (184) continues to refresh, so overall connection stays OK;
-            # the failed block is reported separately instead of masking data.
-            self.assertTrue(failed.connection_ok)
+            # Merged read failed, so no active field was refreshed this cycle.
+            # Both last values remain visible with their own old timestamps.
+            self.assertFalse(failed.connection_ok)
             self.assertIsNotNone(failed.error)
-            self.assertIn("183", failed.error)
+            self.assertIn("183-184", failed.error)
         finally:
             poller.close()
 
@@ -98,8 +92,8 @@ class TestRemainingCandidates(unittest.TestCase):
         tmp.close()
         repo = SQLiteMeasurementRepository(tmp.name)
         transport = BlockTransport({184: 94, 183: 5322})
-        poller, _ = DeyePollingService(ReadOnlyModbusClient(transport)), transport
-        activation.attach_to_poller(poller, {"SUNLINK_TELEMETRY_BATTERY": "1"})
+        poller = DeyePollingService(ReadOnlyModbusClient(transport))
+        poller.set_battery_voltage_enabled(True)
         gateway = deye_gateway.DeyeGateway(deye_gateway.CONFIG, repo, poller)
         poller.set_publisher(gateway.publish_snapshot)
         old = (deye_gateway.gateway, deye_gateway._repository)
@@ -122,12 +116,16 @@ class TestRemainingCandidates(unittest.TestCase):
             os.unlink(tmp.name)
 
     def test_no_new_blocked_addresses_in_stage74(self):
-        jobs = activation.build_jobs({"SUNLINK_TELEMETRY_BATTERY": "1"})
+        jobs = activation.build_jobs({
+            activation.GROUP_FLAGS[name]: "1" for name in ("pv", "grid", "load", "energy")
+        })
+        self.assertEqual(len(jobs), 4)
         addresses = {j.address for j in jobs}
         for blocked in (90, 91, 169, 175, 178, 182, 189, 190, 191, 192, 248, 256, 312, 0x2730):
             self.assertNotIn(blocked, addresses)
-        self.assertTrue(jobs[0].production_eligible)
-        self.assertEqual(jobs[0].function_code, 3)
+        for job in jobs:
+            self.assertTrue(job.production_eligible)
+            self.assertEqual(job.function_code, 3)
 
 
 if __name__ == "__main__":

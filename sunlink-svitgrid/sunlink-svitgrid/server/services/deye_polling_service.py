@@ -23,6 +23,7 @@ from domain.models import (
     Measurement,
     MeasurementQuality,
 )
+from domain.extended_decoder import decode_extended
 from domain.normalizer import normalize_register
 from domain.register_metadata import ACTIVE_POLL_REGISTERS
 from domain.telemetry import (
@@ -113,6 +114,7 @@ class DeyePollingService(TelemetrySource):
         extended_queue: Optional[ExtendedJobQueue] = None,
         extended_dry_run: bool = False,
         publisher: Optional[Callable[[TelemetrySnapshot, Dict[str, Any]], None]] = None,
+        battery_voltage_enabled: bool = False,
     ) -> None:
         if poll_interval <= 0:
             raise ValueError("poll_interval must be positive")
@@ -139,6 +141,9 @@ class DeyePollingService(TelemetrySource):
         self._extended_queue = extended_queue
         self._extended_enabled = extended_queue is not None
         self._extended_values: Dict[str, TelemetryValue] = {}
+        # Stage 75: активные значения тоже переносятся при ошибке чтения.
+        self._last_active_values: Dict[str, TelemetryValue] = {}
+        self._battery_voltage_enabled = battery_voltage_enabled
         self._extended_dry_run = extended_dry_run
         # Stage 61: единственный publisher — владелец snapshot. Poller не знает
         # о REST/WS, он только публикует готовый цикл.
@@ -226,6 +231,12 @@ class DeyePollingService(TelemetrySource):
             "errors": [],
             "dry_run": dry_run,
         }
+
+    def set_battery_voltage_enabled(self, enabled: bool) -> None:
+        """Stage 75: merged FC03 183-184 inside the existing active cycle."""
+        self._battery_voltage_enabled = bool(enabled)
+        if not enabled:
+            self._last_active_values.pop("battery_voltage", None)
 
     def attach_more_jobs(self, jobs: List[object], jobs_per_cycle: int = 4) -> None:
         """Stage 65: расширить существующую очередь заданий без второго poller.
@@ -361,18 +372,76 @@ class DeyePollingService(TelemetrySource):
         ts = utc_now_iso()
         # Stage 63: переносимые расширенные значения честно помечаются как
         # перенесённые. Общий sequence/новый timestamp цикла НЕ обновляет их.
-        values: Dict[str, TelemetryValue] = {
-            name: replace(
-                value,
-                carried_over=True,
-                last_updated=value.last_updated or value.timestamp,
-            )
-            for name, value in self._extended_values.items()
-        }
+        values: Dict[str, TelemetryValue] = {}
+        for source in (self._extended_values, self._last_active_values):
+            for name, value in source.items():
+                values[name] = replace(
+                    value,
+                    carried_over=True,
+                    last_updated=value.last_updated or value.timestamp,
+                )
         errors: List[str] = []
         refreshed: set[str] = set()
 
+        # Stage 75: SOC (184) и battery voltage (183) читаются ОДНИМ FC03,
+        # если включён отдельный флаг. Пятого задания в очереди нет.
+        merged_active = self._battery_voltage_enabled and 184 in self._active
+        if merged_active:
+            try:
+                words = self._client.read_holding_registers(183, 2, self._unit_id)
+            except ModbusTransportError as exc:
+                errors.append(f"reg 183-184: {exc}")
+                words = None
+            except Exception as exc:  # defensive: never fabricate values
+                errors.append(f"reg 183-184: {type(exc).__name__}")
+                words = None
+            if words is not None:
+                soc_meta = self._active[184]
+                norm = normalize_register(184, words[1], soc_meta)
+                if norm.ok:
+                    values["battery_soc"] = TelemetryValue(
+                        parameter_name="battery_soc",
+                        normalized_value=norm.normalized_value,
+                        unit=soc_meta.unit,
+                        timestamp=ts,
+                        confidence=soc_meta.confidence.value,
+                        quality=norm.quality.value,
+                        raw_value=words[1],
+                        register_address=184,
+                        last_updated=ts,
+                        origin="active_poll",
+                        carried_over=False,
+                    )
+                    refreshed.add("battery_soc")
+                else:
+                    errors.append("reg 184: normalization failed")
+
+                voltage = decode_extended(183, [words[0]])
+                if voltage.ok:
+                    values["battery_voltage"] = TelemetryValue(
+                        parameter_name="battery_voltage",
+                        normalized_value=voltage.normalized,
+                        unit=voltage.unit,
+                        timestamp=ts,
+                        confidence=voltage.confidence.lower(),
+                        quality="valid",
+                        raw_value=voltage.raw,
+                        register_address=183,
+                        last_updated=ts,
+                        origin="active_poll_merged",
+                        carried_over=False,
+                    )
+                    refreshed.add("battery_voltage")
+                else:
+                    errors.append(f"reg 183: {voltage.error}")
+
+            for name in ("battery_soc", "battery_voltage"):
+                if name in values and not values[name].carried_over:
+                    self._last_active_values[name] = values[name]
+
         for address, meta in sorted(self._active.items()):
+            if merged_active and address == 184:
+                continue  # SOC уже прочитан в объединённом запросе
             try:
                 raw = self._client.read_register(address, self._unit_id)
             except ModbusTransportError as exc:
@@ -400,6 +469,7 @@ class DeyePollingService(TelemetrySource):
                 carried_over=False,
             )
             refreshed.add(meta.name)
+            self._last_active_values[meta.name] = values[meta.name]
 
         if self._extended_enabled and self._extended_queue is not None:
             extended = self._run_extended_jobs(ts)
@@ -522,6 +592,9 @@ class DeyePollingService(TelemetrySource):
                 if numeric is None or not math.isfinite(float(numeric)):
                     continue
                 if value.quality not in ("valid", "stale"):
+                    continue
+                # Перенесённые значения не являются новыми измерениями.
+                if value.carried_over:
                     continue
                 rows.append(Measurement(
                     inverter_id=snapshot.inverter_id,

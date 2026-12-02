@@ -1075,7 +1075,10 @@ if __name__ == "__main__":
             )
         # Stage 65: независимые read-only группы. Все флаги по умолчанию выключены;
         # при включении задания идут в ТОТ ЖЕ poller через attach_more_jobs.
-        from services.stage65_activation import attach_to_poller
+        from services.stage65_activation import attach_to_poller, battery_voltage_enabled
+        # Stage 75: battery voltage читается вместе с SOC одним FC03 183-184,
+        # без пятого задания в очереди. Master flag его не включает.
+        poller.set_battery_voltage_enabled(battery_voltage_enabled())
         if attach_to_poller(poller):
             logger.info(
                 "Stage 65 groups attached to existing poller: %s",
