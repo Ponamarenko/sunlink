@@ -1,5 +1,5 @@
 import { ApiClient } from "./api.js";
-import { loadBaseUrl, saveBaseUrl } from "./config.js";
+import { loadBaseUrl, saveBaseUrl, parseBaseUrl } from "./config.js";
 import { Dashboard } from "./dashboard.js";
 import { applyWsFrame } from "./telemetry.js";
 import { toCsv } from "./history.js";
@@ -25,6 +25,29 @@ const dashboard = new Dashboard(root, {
   onHistoryParameterChange(parameter) {
     currentHistoryParameter = parameter;
     loadHistory();
+  },
+  async onTestConnection(url, key) {
+    const normalized = parseBaseUrl(url);
+    if (!normalized) {
+      dashboard.setState({ error: "Некоректна backend URL" });
+      return;
+    }
+    const probe = new ApiClient(normalized, { apiKey: key });
+    try {
+      const health = await probe.getHealth();
+      dashboard.setState({
+        error: health.auth_enabled && !key ? "Backend вимагає API key" : null,
+        quality: { ...(dashboard.state.quality || {}), connection_status: health.connection_status },
+      });
+      probe.stop();
+    } catch (error) {
+      probe.stop();
+      dashboard.setState({
+        error: error.status === 401 || error.status === 403
+          ? "Неправильний API key"
+          : `Перевірка не вдалася: ${error.message}`,
+      });
+    }
   },
   onExportCsv(history, parameter, period) {
     if (!history) return;
@@ -94,7 +117,12 @@ async function initialize() {
     pendingFrames = [];
     dashboard.setState({ full, quality });
   } catch (error) {
-    if (mine === generation) dashboard.setState({ error: `REST недоступний: ${error.message}` });
+    if (mine !== generation) return;
+    const authError = error.status === 401 || error.status === 403;
+    dashboard.setState({
+      error: authError ? "Неправильний API key" : `REST недоступний: ${error.message}`,
+    });
+    return; // do not open a WS without a successful authenticated REST load
   }
   loadHistory();
   client.connect(
@@ -109,7 +137,10 @@ async function initialize() {
     },
     (state) => {
       if (mine !== generation) return;
-      dashboard.setState({ transport: state });
+      dashboard.setState({
+        transport: state,
+        error: state.state === "unauthorized" ? state.detail : dashboard.state.error,
+      });
       if (state.state === "open") refreshQuality();
     },
   );

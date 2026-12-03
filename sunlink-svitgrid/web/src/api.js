@@ -26,6 +26,7 @@ export class ApiClient {
     this.reconnectTimer = null;
     this.reconnectDelayMs = 1000;
     this.stopped = false;
+    this.sessionId = 0;
   }
 
   setBaseUrl(baseUrl) {
@@ -38,10 +39,11 @@ export class ApiClient {
     return headers;
   }
 
-  async request(path, signal) {
+  async request(path, signal, options = {}) {
     if (!this.baseUrl) throw new Error("Backend URL is not configured");
     if (!this.fetchImpl) throw new Error("fetch is not available");
     const response = await this.fetchImpl(`${this.baseUrl}${path}`, {
+      method: options.method || "GET",
       headers: this.headers(),
       signal,
     });
@@ -51,10 +53,15 @@ export class ApiClient {
         const body = await response.json();
         if (body && typeof body.detail === "string") detail = `: ${body.detail}`;
       } catch { /* non-JSON error body */ }
-      throw new Error(`HTTP ${response.status} for ${path}${detail}`);
+      const error = new Error(`HTTP ${response.status} for ${path}${detail}`);
+      error.status = response.status;
+      throw error;
     }
     return response.json();
   }
+
+  post(path, signal) { return this.request(path, signal, { method: "POST" }); }
+  getWsTicket(signal) { return this.post("/api/auth/ws-ticket", signal); }
 
   getHealth(signal) { return this.request("/api/health", signal); }
   getFull(signal) { return this.request("/api/telemetry/full", signal); }
@@ -79,12 +86,30 @@ export class ApiClient {
       onState?.({ state: "unavailable", detail: "WebSocket недоступний у цьому середовищі" });
       return;
     }
-    const open = () => {
-      if (this.stopped) return;
+    const session = ++this.sessionId;
+    const open = async () => {
+      if (this.stopped || session !== this.sessionId) return;
       onState?.({ state: "connecting" });
+      let protocols = [];
+      if (this.apiKey) {
+        try {
+          const ticket = await this.getWsTicket();
+          if (this.stopped || session !== this.sessionId) return;
+          if (!ticket.subprotocol) throw new Error("WS ticket недоступний");
+          protocols = [ticket.subprotocol];
+        } catch (error) {
+          if (this.stopped || session !== this.sessionId) return;
+          const detail = error.status === 401 || error.status === 403
+            ? "Неправильний API key"
+            : error.message;
+          onState?.({ state: "unauthorized", detail });
+          return;
+        }
+      }
+      if (this.stopped || session !== this.sessionId) return;
       let socket;
       try {
-        socket = new this.WebSocketImpl(toWsUrl(this.baseUrl));
+        socket = new this.WebSocketImpl(toWsUrl(this.baseUrl), protocols);
       } catch (error) {
         onState?.({ state: "unavailable", detail: error.message });
         return;
@@ -118,6 +143,7 @@ export class ApiClient {
 
   stop() {
     this.stopped = true;
+    this.sessionId += 1;
     if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
     this.reconnectTimer = null;
     if (this.socket) {

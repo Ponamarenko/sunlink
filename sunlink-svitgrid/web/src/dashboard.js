@@ -181,6 +181,7 @@ export class Dashboard {
     this.onPeriodChange = options.onPeriodChange || (() => {});
     this.onHistoryParameterChange = options.onHistoryParameterChange || (() => {});
     this.onExportCsv = options.onExportCsv || (() => {});
+    this.onTestConnection = options.onTestConnection || (() => {});
     this.onBaseUrlChange = options.onBaseUrlChange || (() => {});
     this.render();
   }
@@ -234,6 +235,7 @@ export class Dashboard {
       <label for="cfg-base-url">Backend URL<input id="cfg-base-url" name="baseUrl" value="${esc(this.state.baseUrl)}"></label>
       <label for="cfg-api-key">API ключ (необов'язково)<input id="cfg-api-key" name="apiKey" type="password" value="${esc(this.state.apiKey)}"></label>
       <div class="dialog-actions">
+        <button type="button" class="ghost" data-action="test-connection">Перевірити</button>
         <button type="button" class="ghost" data-action="clear-key">Очистити ключ</button>
         <button value="cancel" class="ghost">Скасувати</button>
         <button value="save" id="save-settings">Зберегти</button>
@@ -261,6 +263,11 @@ export class Dashboard {
       const apiKey = dialog.querySelector("[name='apiKey']").value;
       this.state = { ...this.state, baseUrl, apiKey };
       this.onBaseUrlChange(baseUrl, apiKey);
+    });
+    dialog?.querySelector("[data-action='test-connection']")?.addEventListener("click", () => {
+      const baseUrl = dialog.querySelector("[name='baseUrl']").value;
+      const apiKey = dialog.querySelector("[name='apiKey']").value;
+      this.onTestConnection(baseUrl, apiKey);
     });
     dialog?.querySelector("[data-action='clear-key']")?.addEventListener("click", () => {
       const input = dialog.querySelector("[name='apiKey']");

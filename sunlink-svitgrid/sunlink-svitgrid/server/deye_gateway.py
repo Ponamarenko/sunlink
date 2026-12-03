@@ -18,7 +18,9 @@ from typing import Dict, List, Optional, Any
 from dataclasses import dataclass, asdict
 from pymodbus.client import ModbusTcpClient
 from pymodbus.exceptions import ModbusIOException
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect, Query
+from fastapi import (
+    FastAPI, HTTPException, WebSocket, WebSocketDisconnect, Query, Depends,
+)
 from fastapi.middleware.cors import CORSMiddleware
 import uvicorn
 from pydantic import BaseModel
@@ -46,6 +48,10 @@ from domain.models import (
 from storage.sqlite_repository import SQLiteMeasurementRepository
 from domain.telemetry import TelemetrySnapshot, TelemetryValue, utc_now_iso
 from services.telemetry_hub import PublishedTelemetry, hub
+from api_auth import (
+    require_api_key, issue_ws_ticket, consume_ws_ticket, auth_status,
+    WS_TICKET_PREFIX,
+)
 
 # Настройка логирования
 logging.basicConfig(
@@ -473,13 +479,13 @@ async def root():
     return {"message": "Deye Gateway API", "version": "2.0.0", "read_only": True}
 
 
-@app.get("/status")
+@app.get("/status", dependencies=[Depends(require_api_key)])
 async def get_status():
     """Получение статуса системы."""
     return await gateway.get_system_status()
 
 
-@app.get("/api/inverters")
+@app.get("/api/inverters", dependencies=[Depends(require_api_key)])
 async def get_inverters():
     """Список инверторов, которые обслуживает этот gateway.
 
@@ -501,7 +507,7 @@ async def get_inverters():
     }
 
 
-@app.get("/registers")
+@app.get("/registers", dependencies=[Depends(require_api_key)])
 async def get_registers():
     """Получение списка регистров (из Data Layer register_metadata)."""
     return {
@@ -608,7 +614,7 @@ def _flat_live(data: Dict[str, Any], status: Dict[str, Any]) -> Dict[str, Any]:
     return flat
 
 
-@app.get("/live")
+@app.get("/live", dependencies=[Depends(require_api_key)])
 async def get_live_data():
     """Получение live данных (с fallback, если Modbus недоступен)."""
     try:
@@ -645,7 +651,7 @@ async def get_live_data():
         }
 
 
-@app.get("/api/live/raw")
+@app.get("/api/live/raw", dependencies=[Depends(require_api_key)])
 async def get_live_raw():
     """Плоский JSON для Android (сумісність з SvitGrid-style полями)."""
     try:
@@ -669,7 +675,7 @@ async def get_live_raw():
 # Unified telemetry & statistics (comprehensive development stage)
 # ------------------------------------------------------------------
 
-@app.get("/api/telemetry/full")
+@app.get("/api/telemetry/full", dependencies=[Depends(require_api_key)])
 async def get_full_telemetry():
     """Категориальная модель телеметрии. Отсутствующие поля остаются null."""
     try:
@@ -692,7 +698,7 @@ async def get_full_telemetry():
         raise HTTPException(status_code=500, detail=str(exc))
 
 
-@app.get("/api/telemetry/quality")
+@app.get("/api/telemetry/quality", dependencies=[Depends(require_api_key)])
 async def get_telemetry_quality():
     """Доступность и качество параметров; ошибки не маскируются нулями."""
     try:
@@ -756,7 +762,7 @@ async def get_telemetry_quality():
         raise HTTPException(status_code=500, detail=str(exc))
 
 
-@app.get("/api/stats/summary")
+@app.get("/api/stats/summary", dependencies=[Depends(require_api_key)])
 async def get_stats_summary(
     parameter: str = Query(..., description="Parameter name"),
     start: str = Query(..., description="ISO-8601 UTC start"),
@@ -776,7 +782,7 @@ async def get_stats_summary(
         raise HTTPException(status_code=500, detail=str(exc))
 
 
-@app.get("/api/telemetry/catalog")
+@app.get("/api/telemetry/catalog", dependencies=[Depends(require_api_key)])
 async def get_telemetry_catalog():
     """Каталог известных параметров (описания, без фактических значений)."""
     try:
@@ -795,7 +801,14 @@ async def get_health():
         "source": gateway.source.value,
         "connection_status": gateway.connection_status,
         "timestamp": datetime.now(timezone.utc).isoformat(),
+        **auth_status(),  # non-secret: auth_enabled, env name, ticket TTL
     }
+
+
+@app.post("/api/auth/ws-ticket", dependencies=[Depends(require_api_key)])
+async def create_ws_ticket():
+    """Short-lived single-use ticket for WebSocket subprotocol auth."""
+    return issue_ws_ticket()
 
 
 @app.get("/api/version")
@@ -807,7 +820,7 @@ async def get_version():
 # Production endpoints (этап 10) — Data Layer measurements
 # ------------------------------------------------------------------
 
-@app.get("/api/measurements/latest")
+@app.get("/api/measurements/latest", dependencies=[Depends(require_api_key)])
 async def get_latest_measurements():
     """Все последние измерения инвертора (по одному на параметр)."""
     try:
@@ -822,7 +835,7 @@ async def get_latest_measurements():
         raise HTTPException(status_code=500, detail=str(e))
 
 
-@app.get("/api/measurements/latest/{parameter}")
+@app.get("/api/measurements/latest/{parameter}", dependencies=[Depends(require_api_key)])
 async def get_latest_measurement(parameter: str):
     """Последнее измерение конкретного параметра."""
     try:
@@ -837,7 +850,7 @@ async def get_latest_measurement(parameter: str):
         raise HTTPException(status_code=500, detail=str(e))
 
 
-@app.get("/api/measurements/history")
+@app.get("/api/measurements/history", dependencies=[Depends(require_api_key)])
 async def get_measurement_history(
     parameter: str = Query(..., description="Имя параметра"),
     start: str = Query(..., description="Начало периода (ISO-8601 UTC)"),
@@ -865,7 +878,7 @@ async def get_measurement_history(
         raise HTTPException(status_code=500, detail=str(e))
 
 
-@app.get("/api/history/series")
+@app.get("/api/history/series", dependencies=[Depends(require_api_key)])
 async def get_history_series(
     parameter: str = Query(..., description="Parameter name"),
     period: str = Query(..., description="24h | 7d | 30d"),
@@ -909,7 +922,7 @@ WMO_DESC = {
 }
 
 
-@app.get("/weather")
+@app.get("/weather", dependencies=[Depends(require_api_key)])
 async def get_weather():
     """Поточна погода з Open-Meteo."""
     try:
@@ -945,7 +958,7 @@ async def get_weather():
         raise HTTPException(status_code=500, detail=str(e))
 
 
-@app.get("/forecast")
+@app.get("/forecast", dependencies=[Depends(require_api_key)])
 async def get_forecast():
     """Прогноз на 3 дні з Open-Meteo."""
     try:
@@ -992,7 +1005,16 @@ async def get_forecast():
 @app.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket):
     """Broadcast уже опубликованных snapshot — без polling на клиента."""
-    await websocket.accept()
+    protocols = websocket.headers.get("sec-websocket-protocol", "")
+    if not consume_ws_ticket(protocols):
+        await websocket.close(code=1008, reason="unauthorized")
+        return
+    selected = next(
+        (value.strip() for value in protocols.split(",")
+         if value.strip().startswith(WS_TICKET_PREFIX)),
+        None,
+    )
+    await websocket.accept(subprotocol=selected)
     await hub.start()  # идемпотентно; одна broadcast-задача на процесс.
     gateway.ensure_snapshot()
     subscription = hub.subscribe()
