@@ -97,6 +97,56 @@ export function deriveStatus(full, quality, transportState) {
   };
 }
 
+// Evidence: domain/extended_register_map.py (186-188 PHYSICALLY_VERIFIED,
+// 169/190/191 sign conflicts, 175 load semantics conflict) and Android
+// TelemetryHelpers.pvFlowDirection/batteryFlowDirection.
+export const FLOW_EVIDENCE = {
+  pv: {
+    field: "pv.total_power", unit: "W", direction: "to_hub",
+    reason: "PV → інвертор підтверджено фізично верифікованими PV потужностями",
+  },
+  grid: {
+    field: "grid.power", unit: "W", direction: null,
+    reason: "Знак імпорт/експорт не підтверджено: конфлікт 169 та Android-хелперів",
+  },
+  load: {
+    field: "load.power", unit: "W", direction: null,
+    reason: "Семантика 175/178 конфліктує; напрямок не підтверджено",
+  },
+  battery: {
+    field: "battery.power", unit: "W", direction: null,
+    reason: "Масштаб/знак reg 190 не підтверджено",
+  },
+};
+
+export function flowState(full, kind, globalStale = false) {
+  const spec = FLOW_EVIDENCE[kind];
+  if (!spec) return { active: false, value: null, direction: null, label: "Немає даних" };
+  const item = field(full, spec.field);
+  const value = numeric(item);
+  const quality = String(item?.quality || "");
+  const stale = Boolean(globalStale || full?.stale || ["stale", "unavailable", "error"].includes(quality));
+  const carried = Boolean(item?.carried_over);
+  const fresh = item !== null && value !== null && !stale && !carried;
+  const active = Boolean(fresh && spec.direction && value > 1);
+  return {
+    active,
+    direction: active ? spec.direction : null,
+    value,
+    unit: spec.unit,
+    confidence: item?.confidence || null,
+    quality: item?.quality || null,
+    carried_over: carried,
+    stale,
+    label: active
+      ? "PV → інвертор"
+      : value !== null
+        ? "Напрямок не підтверджено"
+        : "Немає даних",
+    reason: active ? spec.reason : (spec.reason || "Немає підтвердженого напрямку"),
+  };
+}
+
 export function buildDiagram(full) {
   const n = (path) => numeric(field(full, path));
   return {

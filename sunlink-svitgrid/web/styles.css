@@ -51,6 +51,16 @@ main { display: grid; gap: 18px; }
 .grid-flow { padding: 12px; overflow: hidden; }
 .flow { width: 100%; height: auto; min-height: 200px; }
 .flow-line { fill: none; stroke: #2f5149; stroke-width: 3; stroke-dasharray: 8 8; }
+.flow-neutral { stroke: #2f5149; stroke-dasharray: 8 8; }
+.flow-active { stroke: var(--accent); stroke-dasharray: none; animation: flow-pulse 2.4s ease-in-out infinite; }
+.arrow-head { fill: var(--accent); }
+.flow-caption { fill: var(--muted); font-size: 11px; }
+.chart-meta { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: 8px; font-size: 12px; }
+button[disabled] { opacity: .45; cursor: not-allowed; }
+@keyframes flow-pulse { 0%, 100% { stroke-opacity: .65; } 50% { stroke-opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .flow-active { animation: none; stroke-opacity: 1; }
+}
 .node-box { fill: #0b1715; stroke: #2f5149; stroke-width: 1.5; }
 .node-label { fill: var(--muted); font-size: 13px; }
 .node-value { fill: var(--text); font-size: 20px; font-weight: 700; }

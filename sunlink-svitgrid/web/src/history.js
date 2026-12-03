@@ -18,6 +18,57 @@ export function historySummary(history) {
   return `Пропуски не з'єднуються лінією · доступно ${available} точок`;
 }
 
+export function formatInterval(seconds) {
+  const value = Number(seconds);
+  if (!Number.isFinite(value) || value <= 0) return "—";
+  if (value < 60) return `${value} с`;
+  if (value < 3600) return `${Math.round(value / 60)} хв`;
+  return `${Math.round(value / 3600)} год`;
+}
+
+export function historyAxisLabels(history) {
+  const points = (history?.points || []).filter((point) => point?.timestamp);
+  if (!points.length) return { start: "—", end: "—" };
+  const format = (iso) => {
+    const date = new Date(iso);
+    if (Number.isNaN(date.getTime())) return String(iso).slice(0, 16).replace("T", " ");
+    return date.toLocaleString("uk-UA", {
+      day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit",
+    });
+  };
+  return { start: format(points[0].timestamp), end: format(points[points.length - 1].timestamp) };
+}
+
+export function historyStatus(history, error = null) {
+  if (error) return { label: "Помилка завантаження історії", tone: "bad" };
+  if (!history) return { label: "Історія недоступна", tone: "warn" };
+  const available = Number(history.available_points ?? 0);
+  if (!available) return { label: "У цьому періоді немає підтверджених точок", tone: "warn" };
+  return {
+    label: `${history.period || "24h"} · інтервал ${formatInterval(history.interval_seconds)} · пропущено ${Number(history.missing_points ?? 0)}`,
+    tone: "ok",
+  };
+}
+
+export function toCsv(history) {
+  const rows = ["timestamp,parameter,period,value,gap,samples"];
+  const parameter = history?.parameter || "";
+  const period = history?.period || "";
+  const escape = (value) => `"${String(value ?? "").replace(/"/g, '""')}"`;
+  for (const point of history?.points || []) {
+    const value = point?.gap ? "" : (point?.value ?? "");
+    rows.push([
+      escape(point?.timestamp || ""),
+      escape(parameter),
+      escape(period),
+      value === "" ? "" : String(value),
+      point?.gap ? "true" : "false",
+      point?.samples ?? "",
+    ].join(","));
+  }
+  return `${rows.join("\n")}\n`;
+}
+
 export function seriesSegments(points) {
   const segments = [];
   let current = [];

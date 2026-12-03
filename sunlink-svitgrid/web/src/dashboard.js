@@ -1,6 +1,9 @@
 import { formatNumber, formatTimestamp, fieldStatus } from "./format.js";
-import { field, numeric, deriveStatus, buildDiagram } from "./telemetry.js";
-import { buildSparkline, HISTORY_PARAMETERS, historySummary } from "./history.js";
+import { field, numeric, deriveStatus, buildDiagram, flowState } from "./telemetry.js";
+import {
+  buildSparkline, HISTORY_PARAMETERS, historySummary,
+  historyStatus, historyAxisLabels, formatInterval,
+} from "./history.js";
 
 const PANELS = {
   solar: {
@@ -87,36 +90,57 @@ function panel(full, key) {
     <div class="table-scroll"><table><thead><tr><th>Параметр</th><th>Значення</th><th>Якість</th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
 }
 
-function diagram(full) {
+function diagram(full, globalStale = false) {
   const d = buildDiagram(full);
+  const flows = {
+    pv: flowState(full, "pv", globalStale),
+    grid: flowState(full, "grid", globalStale),
+    load: flowState(full, "load", globalStale),
+    battery: flowState(full, "battery", globalStale),
+  };
   const box = (label, value, unit, x, y) => `<g transform="translate(${x} ${y})">
     <rect class="node-box" width="180" height="74" rx="18"></rect>
     <text class="node-label" x="14" y="26">${esc(label)}</text>
     <text class="node-value" x="14" y="56">${esc(formatNumber(value, 0))} ${esc(unit)}</text>
   </g>`;
-  return `<svg class="flow" viewBox="0 0 900 260" role="img" aria-label="Схема потоків енергії">
-    <path class="flow-line" d="M190 130 L300 130"></path>
-    <path class="flow-line" d="M480 130 L590 70"></path>
-    <path class="flow-line" d="M480 130 L590 190"></path>
-    <path class="flow-line" d="M480 130 L720 130"></path>
+  const edge = (path, state, x, y) => `<path class="flow-line ${state.active ? "flow-active" : "flow-neutral"}"
+      ${state.active ? 'marker-end="url(#flow-arrow)"' : ""} d="${path}"></path>
+    <text class="flow-caption" x="${x}" y="${y}">${esc(state.label)}</text>`;
+  return `<svg class="flow" viewBox="0 0 900 280" role="img" aria-label="Схема потоків енергії">
+    <title>Схема потоків енергії</title>
+    <desc>${esc(flows.pv.label)}. Інші напрямки не підтверджені контрактами.</desc>
+    <defs><marker id="flow-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path class="arrow-head" d="M 0 0 L 10 5 L 0 10 z"></path></marker></defs>
+    ${edge("M190 130 L300 130", flows.pv, 205, 118)}
+    ${edge("M480 130 L590 70", flows.battery, 490, 96)}
+    ${edge("M480 130 L590 190", flows.load, 490, 178)}
+    ${edge("M480 130 L720 130", flows.grid, 600, 118)}
     ${box("PV", d.pv, "W", 20, 92)}
-    ${box("Інвертор", d.pv, "W", 300, 92)}
+    ${box("Інвертор", flows.pv.active ? d.pv : null, "W", 300, 92)}
     ${box("Батарея", d.batterySoc, "%", 590, 30)}
     ${box("Дім", d.load, "W", 590, 152)}
     ${box("Мережа", d.gridImportEnergy, "kWh", 720, 92)}
   </svg>`;
 }
 
-function chart(history) {
-  if (!history?.available) return `<div class="empty">Історія недоступна або немає підтверджених точок.</div>`;
+function chart(history, historyError = null, period = "24h") {
+  const status = historyStatus(history, historyError);
+  const axes = historyAxisLabels(history);
+  const meta = `<div class="chart-meta muted">
+    <span>${esc(status.label)}</span>
+    <span>${esc(axes.start)} — ${esc(axes.end)}</span>
+  </div>`;
+  if (status.tone === "bad" || !history || !Number(history.available_points ?? 0)) {
+    return `<div class="empty">${esc(status.label)}</div>${meta}`;
+  }
   const svg = buildSparkline(history.points);
-  if (!svg.available) return `<div class="empty">Історія недоступна або немає підтверджених точок.</div>`;
+  if (!svg.available) return `<div class="empty">${esc(historySummary(history))}</div>${meta}`;
   const paths = svg.paths.map((d) => `<path class="chart-line" d="${esc(d)}"></path>`).join("");
   const dots = svg.dots.map((p) => `<circle class="chart-dot" cx="${p.cx.toFixed(1)}" cy="${p.cy.toFixed(1)}" r="2.5"><title>${esc(formatTimestamp(p.timestamp))}: ${formatNumber(p.value, 1)}</title></circle>`).join("");
-  return `<svg class="chart" viewBox="0 0 640 180" role="img" aria-label="Графік історії ${esc(history.parameter || "")}">
-    <title>Історія ${esc(history.parameter || "")} за ${esc(history.period || "")}</title>
+  return `<svg class="chart" viewBox="0 0 640 180" role="img" aria-label="Графік ${esc(history.parameter || "")} за ${esc(period)}">
+    <title>Історія ${esc(history.parameter || "")} за ${esc(period)}</title>
     ${paths}${dots}
-  </svg><div class="muted">${esc(historySummary(history))}</div>`;
+  </svg>${meta}<div class="muted">${esc(historySummary(history))}</div>`;
 }
 
 function qualityCard(quality, status) {
@@ -139,13 +163,15 @@ export class Dashboard {
   constructor(root, options = {}) {
     this.root = root;
     this.state = {
-      full: null, quality: null, history: null, transport: { state: "connecting" },
+      full: null, quality: null, history: null, historyError: null,
+      transport: { state: "connecting" },
       tab: "overview", error: null, period: "24h",
       historyParameter: "pv_total_power", baseUrl: options.baseUrl || "",
       apiKey: "",
     };
     this.onPeriodChange = options.onPeriodChange || (() => {});
     this.onHistoryParameterChange = options.onHistoryParameterChange || (() => {});
+    this.onExportCsv = options.onExportCsv || (() => {});
     this.onBaseUrlChange = options.onBaseUrlChange || (() => {});
     this.render();
   }
@@ -161,7 +187,7 @@ export class Dashboard {
     const tabs = TABS.map(([key, label]) =>
       `<button class="tab ${key === tab ? "active" : ""}" role="tab" aria-selected="${key === tab}" aria-controls="tab-panel" data-tab="${key}">${esc(label)}</button>`
     ).join("");
-    const overview = `<div class="grid-flow">${diagram(full)}</div>
+    const overview = `<div class="grid-flow">${diagram(full, status.stale)}</div>
       <div class="metrics">
         ${metricCard("PV потужність", field(full, "pv.total_power"), "W", 0)}
         ${metricCard("SOC батареї", field(full, "battery.soc"), "%", 0)}
@@ -175,7 +201,9 @@ export class Dashboard {
       </div>
       <div class="series-picker" role="group" aria-label="Параметр історії">
         ${HISTORY_PARAMETERS.map((p) => `<button class="series ${p.id === this.state.historyParameter ? "active" : ""}" data-series="${p.id}" aria-pressed="${p.id === this.state.historyParameter}">${esc(p.label)}</button>`).join("")}
-      </div>${chart(this.state.history)}</section>
+      </div>${chart(this.state.history, this.state.historyError, period)}
+      <button class="ghost" data-action="export-csv" ${this.state.history ? "" : "disabled"}>Експорт CSV</button>
+      </section>
       ${qualityCard(quality, status)}`;
     const content = tab === "overview" ? overview : panel(full, tab);
 
@@ -211,6 +239,8 @@ export class Dashboard {
         this.setState({ historyParameter: button.dataset.series });
         this.onHistoryParameterChange(button.dataset.series);
       }));
+    this.root.querySelector("[data-action='export-csv']")?.addEventListener("click", () =>
+      this.onExportCsv(this.state.history, this.state.historyParameter, this.state.period));
     const dialog = this.root.querySelector("#settings-dialog");
     this.root.querySelector("[data-action='settings']")?.addEventListener("click", () => dialog?.showModal());
     dialog?.querySelector("#save-settings")?.addEventListener("click", () => {

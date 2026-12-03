@@ -2,6 +2,7 @@ import { ApiClient } from "./api.js";
 import { loadBaseUrl, saveBaseUrl } from "./config.js";
 import { Dashboard } from "./dashboard.js";
 import { applyWsFrame } from "./telemetry.js";
+import { toCsv } from "./history.js";
 
 const root = document.getElementById("app");
 const baseUrl = loadBaseUrl();
@@ -25,6 +26,16 @@ const dashboard = new Dashboard(root, {
     currentHistoryParameter = parameter;
     loadHistory();
   },
+  onExportCsv(history, parameter, period) {
+    if (!history) return;
+    const blob = new Blob([toCsv(history)], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `sunlink-${parameter}-${period}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  },
   onBaseUrlChange(url, key) {
     const normalized = saveBaseUrl(url);
     sessionStorage.setItem("sunlink.web.apiKey", key);
@@ -37,13 +48,13 @@ const dashboard = new Dashboard(root, {
 
 async function loadHistory() {
   const mine = generation;
-  dashboard.setState({ history: null });
+  dashboard.setState({ history: null, historyError: null });
   try {
     const history = await client.getHistory(currentHistoryParameter, currentPeriod);
-    if (mine === generation) dashboard.setState({ history });
+    if (mine === generation) dashboard.setState({ history, historyError: null });
   } catch (error) {
     if (mine === generation) {
-      dashboard.setState({ history: null, error: `Історія недоступна: ${error.message}` });
+      dashboard.setState({ history: null, historyError: error.message });
     }
   }
 }
@@ -66,7 +77,7 @@ async function initialize() {
   full = null;
   quality = null;
   dashboard.setState({
-    full: null, quality: null, history: null,
+    full: null, quality: null, history: null, historyError: null,
     transport: { state: "connecting" }, error: null,
   });
   try {

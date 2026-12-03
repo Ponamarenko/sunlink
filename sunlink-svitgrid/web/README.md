@@ -1,67 +1,51 @@
 # SunLink Web
 
-Надёжный read-only dashboard для desktop и mobile на базе существующего SunLink backend. Stage 78: аудит контрактов, восстановление связи, мобильный UX и история по реальным рядам.
+Read-only dashboard для desktop і mobile на базі існуючого SunLink backend. Stage 79: підтверджені напрямки потоків, reduced-motion, правдиві підписи історії та CSV експорт.
 
-## Стек и обоснование
+## Стек
 
-- **Vanilla ES modules + CSS + Node built-in `node:test`**, без npm-зависимостей.
-- В репозитории нет JS-тулчейна; production — Python/FastAPI + Android/Gradle. Добавление React/Vite создало бы новый lockfile ради одного клиента, поэтому выбран воспроизводимый статический подход.
-- Модули: `api` (REST/WS + reconnect), `config` (base URL), `telemetry` (WS→full merge, freshness), `format`, `history` (gap-aware series + selector), `dashboard` (UI), `main` (bootstrap).
+Vanilla ES modules + CSS + Node `node:test`, без runtime-залежностей.Backend — Python/FastAPI, Android — Gradle; новий JS-тулчейн не додавався.
 
-## Локальный запуск
+## Запуск
 
 ```bash
 cd sunlink-svitgrid/web
 npm start     # http://127.0.0.1:4173/
-npm test
+npm test      # node --test
 npm run build # dist/
 ```
 
-`npm start` поднимает `python3 -m http.server` из каталога `web` (ES-модули требуют HTTP, не `file://`).
+`npm start` використовує `python3 -m http.server`. ES-модулі не працюють через `file://`.
 
-Backend по умолчанию: `https://sunlink.pp.ua:9443`. Меняется в UI («Налаштування»), сохраняется в `localStorage`. WS URL выводится автоматически: `https://…:9443` → `wss://…:9443/ws`. Текущий backend авторизации не требует; клиент поддерживает необязательный `X-API-Key` (только `sessionStorage`) для будущих версий.
+Backend за замовчуванням: `https://sunlink.pp.ua:9443`; змінюється в UI і зберігається в `localStorage`. WS URL: `wss://host:9443/ws`. Поточний backend авторизації не вимагає; опційний `X-API-Key` зберігається лише в `sessionStorage`.
 
-## Используемые API
+## Напрямки потоків
 
-- `GET /api/telemetry/full` — initial snapshot, категории `pv/battery/grid/load/inverter/energy/...`.
-- `GET /api/telemetry/quality` — `last_success`, `last_error`, `error_count`, `last_cycle_ms`, `cycles`, `failed_cycles`, `missed_cycles`, `polling_state`, `extended_polling`.
-- `GET /api/history/series?parameter=<id>&period=24h|7d|30d` — история с `points[] {timestamp, value, gap, samples}`, `available_points`, `missing_points`, `unit`.
-- `WS /ws` — кадры `live_data` с плоскими параметрами и `status.updated_fields`/`stale_fields`.
+| Потік | Поле | Знак/напрямок | Статус |
+|---|---|---|---|
+| PV → інвертор | `pv.total_power` (186–188, PHYSICALLY_VERIFIED, W) | `> 1 W` = генерація в інвертор | **підтверджено** |
+| Мережа | `grid.power` (169, S_WORD ×10, конфлікт масштабу) | невідомий | нейтральна лінія без стрілки |
+| Навантаження | `load.power` (175/178 конфлікт семантики) | невідомий | нейтральна лінія без стрілки |
+| Батарея | `battery.power` (190, масштаб/знак не підтверджені) | невідомий | нейтральна лінія без стрілки |
 
-Один initial REST load и один WebSocket на страницу; Modbus не опрашивается клиентом.
+Стрілка й анімація з'являються **тільки** для підтвердженого PV-потоку з валідним, актуальним значенням (`> 1 W`, не `null`, не stale, не `carried_over`). Для `null`/`0`/stale/`carried_over`/невідомого напрямку показується текстова мітка «Напрямок не підтверджено» або «Немає даних» — нейтральна лінія без стрілки. Анімація не є єдиним каналом інформації; `@media (prefers-reduced-motion: reduce)` її вимикає.
 
-## Реально доступные ряды истории
+## Історія та CSV
 
-Проверено read-only через `/api/history/series` 2026-12-03:
+Реально доступні ряди (`/api/history/series`): `pv_total_power` (W), `battery_soc` (`%`), `daily_grid_import`, `daily_grid_export`, `daily_battery_charge`, `daily_battery_discharge` (kWh). `load_power` повертає 0 точок і не відображається.
 
-| parameter | unit | available_points / count |
-|---|---|---:|
-| `pv_total_power` | W | 289 / 289 |
-| `battery_soc` | % | 289 / 289 |
-| `daily_grid_import` | kWh | 289 / 289 |
-| `daily_grid_export` | kWh | 289 / 289 |
-| `daily_battery_charge` | kWh | 289 / 289 |
-| `daily_battery_discharge` | kWh | 289 / 289 |
+Графік показує інтервал і пропуски з API, підписи часу початку/кінця ряду та окремі стани для порожнього ряду й помилки endpoint. Пропуски (`gap=true`/`value=null`) розривають лінію; клієнт не інтерполює й не агрегує інтервали.
 
-`load_power` возвращает 0 доступных точек — в селектор графика не включён. Линия разрывается на `gap=true` или `value=null`; пустой ряд показывает «У цьому періоді немає підтверджених точок».
+Кнопка «Експорт CSV» експортує вже завантажений ряд: `timestamp,parameter,period,value,gap,samples`. Пропуски мають timestamp і порожнє `value` з `gap=true`; фіктивні точки не додаються. Додаткового опитування backend CSV не виконує.
 
-## Состояние данных
+## Стани даних
 
-- `null` → «—», реальный `0` показывается как `0`.
-- `carried_over` → «Оновлюється»; по истечении срока → «Дані застаріли» без сокрытия числа.
-- `stale`/offline/reconnect → общий badge и предупреждение; последнее значение остаётся видимым с явной отметкой.
-- Поздние/дублированные WS-кадры (`sequence` меньше текущего) не перезаписывают новое состояние.
-- Кадр, пришедший до REST, буферизуется и применяется после initial load.
-- Панель «Якість даних» показывает длительность цикла, ошибки и пропуски.
+`null` → «—»; реальний `0` не підміняється; `carried_over` → «Оновлюється»; stale/offline → «Дані застаріли» / «Немає з'єднання» зі збереженням останнього числа. Пізні WS-кадри з меншим `sequence` не перезаписують новіший стан.
 
-## Доступность и мобильный UX
+## Доступність
 
-- Skip-link, `role="tablist"`/`role="tabpanel"`, `aria-selected`, `aria-pressed`, `aria-label` на графике и настройках, видимый `:focus-visible`.
-- Вкладки горизонтально прокручиваются на узком экране; таблицы — в `.table-scroll`; селектор рядов и периоды переносятся; модалка ограничена шириной экрана.
+Skip-link, ARIA-ролі для вкладок/графа, `aria-pressed`, `aria-label`, видимий focus, горизонтальний скрол вкладок на мобільних, таблиці в `.table-scroll`.
 
-## Ограничения
+## Обмеження
 
-- Grid voltage (reg 150) остаётся неподтверждённым и не показывается как достоверное.
-- Load power, grid power/frequency/current, battery current/power/temperature остаются недоступными из-за conflicts Stage 62/64/76.
-- Battery voltage отображается только если backend реально отдаёт поле (production flag `SUNLINK_TELEMETRY_BATTERY=false`).
-- Web-клиент не разворачивался на production; APK/Release не собирались.
+Grid voltage (150) не підтверджений. Load/Grid power, battery power/current/temperature заблоковані конфліктами. Web не розгортався на production; APK/Release не публікувалися.
