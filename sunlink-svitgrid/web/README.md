@@ -19,6 +19,20 @@ npm run build # dist/
 
 Backend за замовчуванням: `https://sunlink.pp.ua:9443`; змінюється в UI і зберігається в `localStorage`. Допускається тільки `http(s)://host[:port]` без path/query/hash/credentials; `HTTP→ws`, `HTTPS→wss`. Поточний backend авторизації не вимагає; опційний `X-API-Key` зберігається лише в `sessionStorage` (живе до закриття вкладки) і ніколи не додається в URL. Кнопка «Очистити ключ» видаляє його з `sessionStorage` і з майбутніх REST-запитів.
 
+## Backend contract (підтверджено кодом і capture-фікстурами)
+
+| Endpoint | Використання | Формат |
+|---|---|---|
+| `GET /api/health` | `ApiClient.getHealth()` (UI не показує) | `status`, `read_only`, `source`, `connection_status`, `timestamp` |
+| `GET /api/telemetry/full` | initial snapshot | `source, timestamp, connection_status, stale, inverter_id, categories, sequence`; кожен measurement має `raw_value, normalized_value, unit, confidence, quality, address, timestamp, verification, last_updated, origin, carried_over` |
+| `GET /api/telemetry/quality` | діагностика | `stale, known/available/unavailable_parameters, by_confidence, categories, active_registers, extended_polling, connection_status, last_success, last_error, missed_cycles, last_cycle_ms, cycles, failed_cycles, error_count, polling_state, sequence` |
+| `GET /api/history/series?parameter=&period=24h\|7d\|30d` | graph/CSV | `inverter_id, parameter, period, start, end, interval_seconds, unit, count, available_points, missing_points, points[{timestamp,value,gap,samples}]` |
+| `WS /ws` | live updates | `live_data`: `data` (плоскі parameter→measurement), `status`, `timestamp` циклу, `sequence` |
+
+Помилки FastAPI: HTTP status + `{"detail": "..."}`; клієнт показує detail без API key. Backend **не вимагає авторизації**; `X-API-Key` — опційний client-side header для майбутніх версій, server його не перевіряє.
+
+Contract-тести використовують реальні capture-responses у `web/tests/fixtures/` (отримані read-only у попередніх етапах), не вигадані дані.
+
 ## Напрямки потоків
 
 | Потік | Поле | Знак/напрямок | Статус |

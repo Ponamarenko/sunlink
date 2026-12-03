@@ -45,10 +45,18 @@ export class ApiClient {
       headers: this.headers(),
       signal,
     });
-    if (!response.ok) throw new Error(`HTTP ${response.status} for ${path}`);
+    if (!response.ok) {
+      let detail = "";
+      try {
+        const body = await response.json();
+        if (body && typeof body.detail === "string") detail = `: ${body.detail}`;
+      } catch { /* non-JSON error body */ }
+      throw new Error(`HTTP ${response.status} for ${path}${detail}`);
+    }
     return response.json();
   }
 
+  getHealth(signal) { return this.request("/api/health", signal); }
   getFull(signal) { return this.request("/api/telemetry/full", signal); }
   getQuality(signal) { return this.request("/api/telemetry/quality", signal); }
   getCatalog(signal) { return this.request("/api/telemetry/catalog", signal); }
