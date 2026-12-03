@@ -83,9 +83,9 @@ function metricCard(label, item, unit, digits = 1) {
   </div>`;
 }
 
-function valueCell(item, unit) {
+function valueCell(item, unit, path = "") {
   const value = numeric(item);
-  const status = fieldStatus(item);
+  const status = fieldStatus(item, false, path);
   return `<td>${formatNumber(value, unit === "%" || unit === "W" ? 0 : 1)} ${esc(unit)}</td><td>${badge(status)}</td>`;
 }
 
@@ -93,7 +93,7 @@ function panel(full, key) {
   const spec = PANELS[key];
   const rows = spec.fields.map(([name, label, unit]) => {
     const item = field(full, `${spec.category}.${name}`);
-    return `<tr><td>${esc(label)}</td>${valueCell(item, unit)}</tr>`;
+    return `<tr><td>${esc(label)}</td>${valueCell(item, unit, `${spec.category}.${name}`)}</tr>`;
   }).join("");
   return `<section class="panel"><h2>${esc(spec.title)}</h2><p class="muted">${esc(spec.subtitle)}</p>
     <div class="table-scroll"><table><thead><tr><th>Параметр</th><th>Значення</th><th>Якість</th></tr></thead><tbody>${rows}</tbody></table></div></section>`;

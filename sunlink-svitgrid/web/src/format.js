@@ -8,7 +8,12 @@ export function formatNumber(value, digits = 1) {
   });
 }
 
-export function fieldStatus(item, globalStale = false) {
+export function isUnverifiedField(path) {
+  return path === "grid.voltage_l1"; // reg 150: 75.8 V vs ~231.7 V in model table
+}
+
+export function fieldStatus(item, globalStale = false, path = "") {
+  if (isUnverifiedField(path)) return { label: "Перевіряється", tone: "warn" };
   if (!item || item.normalized_value === null || item.normalized_value === undefined) {
     return { label: "Недоступно", tone: "muted" };
   }
