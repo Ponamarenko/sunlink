@@ -1,3 +1,23 @@
+// Verified read-only against /api/history/series on 2026-12-03.
+// load_power returns 0 available points, so it is intentionally absent.
+export const HISTORY_PARAMETERS = [
+  { id: "pv_total_power", label: "PV power", unit: "W" },
+  { id: "battery_soc", label: "SOC", unit: "%" },
+  { id: "daily_grid_import", label: "Імпорт", unit: "kWh" },
+  { id: "daily_grid_export", label: "Експорт", unit: "kWh" },
+  { id: "daily_battery_charge", label: "Заряд", unit: "kWh" },
+  { id: "daily_battery_discharge", label: "Розряд", unit: "kWh" },
+];
+
+export function historySummary(history) {
+  if (!history) return "Історія недоступна";
+  const available = Number(history.available_points ?? 0);
+  if (!available || !(history.points || []).some((point) => !point.gap && point.value !== null)) {
+    return "У цьому періоді немає підтверджених точок";
+  }
+  return `Пропуски не з'єднуються лінією · доступно ${available} точок`;
+}
+
 export function seriesSegments(points) {
   const segments = [];
   let current = [];

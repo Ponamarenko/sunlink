@@ -33,11 +33,23 @@ test("REST request uses existing endpoints and optional API key", async () => {
 test("connect uses only the shared WebSocket endpoint", () => {
   const opened = [];
   class FakeSocket {
-    constructor(url) { opened.push(url); }
-    close() {}
+    constructor(url) { opened.push(url); this.closed = false; }
+    close() { this.closed = true; }
   }
   const client = new ApiClient("https://sunlink.pp.ua:9443", { websocketImpl: FakeSocket });
-  client.connect(() => {}, () => {});
+  const states = [];
+  client.connect(() => {}, (state) => states.push(state.state));
   assert.deepEqual(opened, ["wss://sunlink.pp.ua:9443/ws"]);
+  assert.deepEqual(states, ["connecting"]);
+  assert.equal(client.socket.closed, false);
   client.stop();
+  assert.equal(client.socket, null);
+  assert.equal(opened.length, 1);
+});
+
+test("missing WebSocket implementation is reported, not faked", () => {
+  const states = [];
+  const client = new ApiClient("https://sunlink.pp.ua:9443", { websocketImpl: null });
+  client.connect(() => {}, (state) => states.push(state));
+  assert.equal(states[0].state, "unavailable");
 });

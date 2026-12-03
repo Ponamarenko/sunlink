@@ -2,6 +2,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { applyWsFrame, field, numeric, deriveStatus, buildDiagram } from "../src/telemetry.js";
 
+const frameFixture = () => ({
+  type: "live_data",
+  data: { pv_total_power: { normalized_value: 200, unit: "W", quality: "valid" } },
+  status: { source: "deye_modbus", connection_status: true },
+});
+
 const full = {
   source: "deye_modbus", timestamp: "2026-12-02T10:00:00Z", stale: false,
   connection_status: true, sequence: 3,
@@ -47,6 +53,14 @@ test("numeric and diagram keep null as null", () => {
   const d = buildDiagram(full);
   assert.equal(d.batteryPower, null);
   assert.equal(d.gridImportEnergy, 20.4);
+});
+
+test("late or duplicate frame does not overwrite newer state", () => {
+  const newer = { ...full, sequence: 9 };
+  const late = applyWsFrame(newer, { ...frameFixture(), sequence: 4 });
+  assert.equal(late, newer);
+  const duplicate = applyWsFrame(newer, { ...frameFixture(), sequence: 9 });
+  assert.equal(duplicate.categories.pv.total_power.normalized_value, 200);
 });
 
 test("status distinguishes stale from offline", () => {

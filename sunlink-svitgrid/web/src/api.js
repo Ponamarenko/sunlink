@@ -13,9 +13,13 @@ export class ApiClient {
   constructor(baseUrl, options = {}) {
     this.baseUrl = normalizeBaseUrl(baseUrl);
     this.apiKey = options.apiKey || "";
-    this.fetchImpl = options.fetchImpl || (typeof fetch === "function" ? fetch : null);
-    this.WebSocketImpl = options.websocketImpl ||
-      (typeof WebSocket === "function" ? WebSocket : null);
+    const has = (key) => Object.prototype.hasOwnProperty.call(options, key);
+    this.fetchImpl = has("fetchImpl")
+      ? options.fetchImpl
+      : (typeof fetch === "function" ? fetch : null);
+    this.WebSocketImpl = has("websocketImpl")
+      ? options.websocketImpl
+      : (typeof WebSocket === "function" ? WebSocket : null);
     this.socket = null;
     this.reconnectTimer = null;
     this.reconnectDelayMs = 1000;

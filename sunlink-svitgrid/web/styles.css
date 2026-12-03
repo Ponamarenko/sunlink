@@ -74,6 +74,16 @@ dialog label { display: block; margin: 14px 0; color: var(--muted); font-size: 1
 dialog input { display: block; width: 100%; margin-top: 6px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font: inherit; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
 .dialog-actions button:last-child { cursor: pointer; border: 0; border-radius: 999px; padding: 9px 16px; background: var(--accent); color: #07100f; font-weight: 700; }
+.skip-link { position: absolute; left: -9999px; top: 0; z-index: 10; background: var(--accent); color: #07100f; padding: 10px 16px; border-radius: 0 0 12px 12px; font-weight: 700; }
+.skip-link:focus { left: 12px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.table-scroll { overflow-x: auto; }
+.series-picker { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.series { cursor: pointer; border: 1px solid var(--border); background: var(--bg); color: var(--muted); border-radius: 999px; padding: 6px 12px; font: inherit; font-size: 12px; }
+.series.active { color: #07100f; background: var(--battery); border-color: var(--battery); font-weight: 700; }
+.tabs { scrollbar-width: none; }
+.tabs::-webkit-scrollbar { display: none; }
+.periods { flex-wrap: wrap; }
 @media (max-width: 720px) {
   .app-shell { padding: 16px 12px 36px; }
   .brand { font-size: 20px; }

@@ -1,6 +1,6 @@
 import { formatNumber, formatTimestamp, fieldStatus } from "./format.js";
 import { field, numeric, deriveStatus, buildDiagram } from "./telemetry.js";
-import { buildSparkline } from "./history.js";
+import { buildSparkline, HISTORY_PARAMETERS, historySummary } from "./history.js";
 
 const PANELS = {
   solar: {
@@ -84,7 +84,7 @@ function panel(full, key) {
     return `<tr><td>${esc(label)}</td>${valueCell(item, unit)}</tr>`;
   }).join("");
   return `<section class="panel"><h2>${esc(spec.title)}</h2><p class="muted">${esc(spec.subtitle)}</p>
-    <table><thead><tr><th>Параметр</th><th>Значення</th><th>Якість</th></tr></thead><tbody>${rows}</tbody></table></section>`;
+    <div class="table-scroll"><table><thead><tr><th>Параметр</th><th>Значення</th><th>Якість</th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
 }
 
 function diagram(full) {
@@ -113,9 +113,26 @@ function chart(history) {
   if (!svg.available) return `<div class="empty">Історія недоступна або немає підтверджених точок.</div>`;
   const paths = svg.paths.map((d) => `<path class="chart-line" d="${esc(d)}"></path>`).join("");
   const dots = svg.dots.map((p) => `<circle class="chart-dot" cx="${p.cx.toFixed(1)}" cy="${p.cy.toFixed(1)}" r="2.5"><title>${esc(formatTimestamp(p.timestamp))}: ${formatNumber(p.value, 1)}</title></circle>`).join("");
-  return `<svg class="chart" viewBox="0 0 640 180" role="img" aria-label="Графік історії">
+  return `<svg class="chart" viewBox="0 0 640 180" role="img" aria-label="Графік історії ${esc(history.parameter || "")}">
+    <title>Історія ${esc(history.parameter || "")} за ${esc(history.period || "")}</title>
     ${paths}${dots}
-  </svg><div class="muted">Пропуски не з'єднуються лінією · доступно ${esc(history.available_points ?? svg.dots.length)} точок</div>`;
+  </svg><div class="muted">${esc(historySummary(history))}</div>`;
+}
+
+function qualityCard(quality, status) {
+  if (!quality) return "";
+  const rows = [
+    ["Останній успіх", formatTimestamp(quality.last_success)],
+    ["Останній цикл", quality.last_cycle_ms === null || quality.last_cycle_ms === undefined ? "—" : `${formatNumber(quality.last_cycle_ms, 0)} мс`],
+    ["Цикли / помилки", `${formatNumber(quality.cycles ?? 0, 0)} / ${formatNumber(quality.failed_cycles ?? 0, 0)}`],
+    ["Пропущені цикли", formatNumber(quality.missed_cycles ?? 0, 0)],
+    ["Стан опитування", quality.polling_state || "—"],
+  ];
+  return `<section class="panel"><h2>Якість даних</h2>
+    <div class="muted">${badge(status)}</div>
+    <table><tbody>${rows.map(([label, value]) => `<tr><td>${esc(label)}</td><td>${esc(value)}</td></tr>`).join("")}</tbody></table>
+    ${quality.last_error ? `<div class="alert warn">${esc(quality.last_error)}</div>` : ""}
+  </section>`;
 }
 
 export class Dashboard {
@@ -123,10 +140,12 @@ export class Dashboard {
     this.root = root;
     this.state = {
       full: null, quality: null, history: null, transport: { state: "connecting" },
-      tab: "overview", error: null, period: "24h", baseUrl: options.baseUrl || "",
+      tab: "overview", error: null, period: "24h",
+      historyParameter: "pv_total_power", baseUrl: options.baseUrl || "",
       apiKey: "",
     };
     this.onPeriodChange = options.onPeriodChange || (() => {});
+    this.onHistoryParameterChange = options.onHistoryParameterChange || (() => {});
     this.onBaseUrlChange = options.onBaseUrlChange || (() => {});
     this.render();
   }
@@ -140,7 +159,7 @@ export class Dashboard {
     const { full, quality, transport, tab, error, period } = this.state;
     const status = deriveStatus(full, quality, transport.state);
     const tabs = TABS.map(([key, label]) =>
-      `<button class="tab ${key === tab ? "active" : ""}" data-tab="${key}">${esc(label)}</button>`
+      `<button class="tab ${key === tab ? "active" : ""}" role="tab" aria-selected="${key === tab}" aria-controls="tab-panel" data-tab="${key}">${esc(label)}</button>`
     ).join("");
     const overview = `<div class="grid-flow">${diagram(full)}</div>
       <div class="metrics">
@@ -151,27 +170,32 @@ export class Dashboard {
         ${metricCard("Експорт за добу", field(full, "grid.export_energy"), "kWh")}
         ${metricCard("Заряд батареї", field(full, "battery.daily_charge_energy"), "kWh")}
       </div>
-      <section class="panel"><div class="panel-head"><h2>Історія PV</h2>
-        <div class="periods">${["24h", "7d", "30d"].map((p) => `<button class="period ${p === period ? "active" : ""}" data-period="${p}">${p}</button>`).join("")}</div>
-      </div>${chart(this.state.history)}</section>`;
+      <section class="panel"><div class="panel-head"><h2>Історія телеметрії</h2>
+        <div class="periods">${["24h", "7d", "30d"].map((p) => `<button class="period ${p === period ? "active" : ""}" data-period="${p}" aria-pressed="${p === period}">${p}</button>`).join("")}</div>
+      </div>
+      <div class="series-picker" role="group" aria-label="Параметр історії">
+        ${HISTORY_PARAMETERS.map((p) => `<button class="series ${p.id === this.state.historyParameter ? "active" : ""}" data-series="${p.id}" aria-pressed="${p.id === this.state.historyParameter}">${esc(p.label)}</button>`).join("")}
+      </div>${chart(this.state.history)}</section>
+      ${qualityCard(quality, status)}`;
     const content = tab === "overview" ? overview : panel(full, tab);
 
-    this.root.innerHTML = `<header class="app-header">
+    this.root.innerHTML = `<a class="skip-link" href="#tab-panel">Перейти до даних</a>
+    <header class="app-header">
       <div><div class="brand">SUNLINK <span>WEB</span></div><div class="subtitle">Моніторинг у реальному часі · ${esc(full?.source || "—")}</div></div>
       <div class="header-status">${badge(status)}
         <div class="muted">Seq ${esc(status.sequence ?? "—")} · ${esc(formatTimestamp(full?.timestamp))}</div>
-        <button class="ghost" data-action="settings">Налаштування</button>
+        <button class="ghost" data-action="settings" aria-label="Налаштування підключення">Налаштування</button>
       </div>
     </header>
     ${error ? `<div class="alert">${esc(error)}</div>` : ""}
     ${status.stale || status.offline ? `<div class="alert warn">Показані останні достовірні значення. Оновлення: ${esc(status.label)}.</div>` : ""}
-    <nav class="tabs">${tabs}</nav>
-    <main>${content}</main>
+    <nav class="tabs" role="tablist" aria-label="Розділи телеметрії">${tabs}</nav>
+    <main id="tab-panel" role="tabpanel">${content}</main>
     <footer class="muted">${esc(this.state.baseUrl)} · REST initial load + WebSocket live updates · carry-over не приховується</footer>
     <dialog id="settings-dialog"><form method="dialog">
       <h2>Підключення</h2>
-      <label>Backend URL<input name="baseUrl" value="${esc(this.state.baseUrl)}"></label>
-      <label>API ключ (необов'язково)<input name="apiKey" type="password" value="${esc(this.state.apiKey)}"></label>
+      <label for="cfg-base-url">Backend URL<input id="cfg-base-url" name="baseUrl" value="${esc(this.state.baseUrl)}"></label>
+      <label for="cfg-api-key">API ключ (необов'язково)<input id="cfg-api-key" name="apiKey" type="password" value="${esc(this.state.apiKey)}"></label>
       <div class="dialog-actions"><button value="cancel" class="ghost">Скасувати</button><button value="save" id="save-settings">Зберегти</button></div>
     </form></dialog>`;
 
@@ -181,6 +205,11 @@ export class Dashboard {
       button.addEventListener("click", () => {
         this.setState({ period: button.dataset.period });
         this.onPeriodChange(button.dataset.period);
+      }));
+    this.root.querySelectorAll("[data-series]").forEach((button) =>
+      button.addEventListener("click", () => {
+        this.setState({ historyParameter: button.dataset.series });
+        this.onHistoryParameterChange(button.dataset.series);
       }));
     const dialog = this.root.querySelector("#settings-dialog");
     this.root.querySelector("[data-action='settings']")?.addEventListener("click", () => dialog?.showModal());

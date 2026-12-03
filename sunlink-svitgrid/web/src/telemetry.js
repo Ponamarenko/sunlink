@@ -37,6 +37,11 @@ export function field(full, path) {
 
 export function applyWsFrame(full, frame) {
   if (!frame || frame.type !== "live_data") return full;
+  const incoming = Number(frame.sequence);
+  const current = Number(full?.sequence);
+  if (Number.isFinite(incoming) && Number.isFinite(current) && incoming < current) {
+    return full; // duplicate/late frame must not overwrite newer REST/WS state
+  }
   const categories = {};
   for (const [category, fields] of Object.entries(full?.categories || {})) {
     categories[category] = { ...(fields || {}) };

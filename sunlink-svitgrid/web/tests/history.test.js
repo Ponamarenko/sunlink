@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { seriesSegments, buildSparkline } from "../src/history.js";
+import {
+  seriesSegments, buildSparkline, HISTORY_PARAMETERS, historySummary,
+} from "../src/history.js";
 
 const points = [
   { timestamp: "t1", value: 1, gap: false },
@@ -30,4 +32,17 @@ test("empty history is explicitly unavailable", () => {
   const chart = buildSparkline([]);
   assert.equal(chart.available, false);
   assert.equal(chart.paths.length, 0);
+});
+
+test("history selector contains only parameters with real points", () => {
+  const ids = HISTORY_PARAMETERS.map((p) => p.id);
+  assert.ok(ids.includes("pv_total_power"));
+  assert.ok(ids.includes("battery_soc"));
+  assert.ok(!ids.includes("load_power")); // API returns 0 available points
+});
+
+test("history summary distinguishes empty series from gaps", () => {
+  assert.equal(historySummary(null), "Історія недоступна");
+  assert.match(historySummary({ available_points: 0, points: [] }), /немає підтверджених точок/);
+  assert.match(historySummary({ available_points: 2, points: [{ value: 1, gap: false }] }), /доступно 2 точок/);
 });
