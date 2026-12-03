@@ -12,6 +12,7 @@ storage.sqlite_repository).
 import asyncio
 import logging
 import json
+import os
 import time
 from datetime import datetime, timezone
 from typing import Dict, List, Optional, Any
@@ -50,6 +51,7 @@ from domain.telemetry import TelemetrySnapshot, TelemetryValue, utc_now_iso
 from services.telemetry_hub import PublishedTelemetry, hub
 from api_auth import (
     require_api_key, issue_ws_ticket, consume_ws_ticket, auth_status,
+    parse_cors_origins, cors_config, CORS_ORIGINS_ENV,
     WS_TICKET_PREFIX,
 )
 
@@ -452,10 +454,11 @@ app = FastAPI(title="Deye Gateway API", version="2.0.0")
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    # Stage 84: explicit allowlist from SUNLINK_CORS_ORIGINS; never "*" with credentials.
+    allow_origins=parse_cors_origins(os.getenv(CORS_ORIGINS_ENV)),
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["X-API-Key", "Content-Type", "Authorization"],
 )
 
 # Глобальные переменные
@@ -802,6 +805,7 @@ async def get_health():
         "connection_status": gateway.connection_status,
         "timestamp": datetime.now(timezone.utc).isoformat(),
         **auth_status(),  # non-secret: auth_enabled, env name, ticket TTL
+        **cors_config(),  # non-secret: allowlist size, env name
     }
 
 

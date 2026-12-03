@@ -1,6 +1,6 @@
 package com.sunlink.svitgrid.viewmodel
 
-import android.util.Log
+import com.sunlink.svitgrid.data.AppLog
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.sunlink.svitgrid.data.dto.HealthDto
@@ -78,6 +78,32 @@ class MainViewModel(private val repository: DataRepository) : ViewModel() {
     private val _backendVersion = MutableStateFlow<VersionDto?>(null)
     val backendVersion: StateFlow<VersionDto?> = _backendVersion
 
+    /**
+     * Stage 84: backend ответил 401/403 — ключ отсутствует или неверный.
+     * UI показывает понятную подсказку; последние данные (lastGood) сохраняются.
+     */
+    private val _authRequired = MutableStateFlow(false)
+    val authRequired: StateFlow<Boolean> = _authRequired
+
+    /** Сообщение для пользователя при 401/403 (без ключа и без технических деталей). */
+    val authRequiredMessage: String
+        get() = "Потрібен API key: перевірте ключ у Налаштуваннях"
+
+    /** Вызывается после сохранения/очистки ключа — сбрасывает флаг и переподключает WS. */
+    fun onApiKeyChanged() {
+        _authRequired.value = false
+        RetrofitClient.authInterceptor()?.resetAuthFailures()
+        wsClient?.reconnectNow()
+    }
+
+    /** Отмечает 401/403, если interceptor его видел. Возвращает true, если флаг установлен. */
+    private fun noteAuthFailure(): Boolean {
+        if (RetrofitClient.authInterceptor()?.consumeAuthFailure() != true) return false
+        if (!_authRequired.value) AppLog.w(tag, "Backend rejected API key (401/403)")
+        _authRequired.value = true
+        return true
+    }
+
     /** Stage 29: транспорт WebSocket (OPEN — только после реального handshake). */
     private val _liveTransport = MutableStateFlow(TelemetryWebSocketClient.WsTransportState.CLOSED)
     val liveTransport: StateFlow<TelemetryWebSocketClient.WsTransportState> = _liveTransport
@@ -106,9 +132,16 @@ class MainViewModel(private val repository: DataRepository) : ViewModel() {
             scope = viewModelScope,
             urlProvider = { RetrofitClient.getWebSocketUrl() },
             onMessage = { onLiveDataMessage(it) },
-            onState = { handleTransportState(it) }
+            onState = { handleTransportState(it) },
+            apiKeyProvider = { apiKeyProvider() }
         ).also { it.start() }
     }
+
+    /** Stage 84: текущий ключ для WS-handshake (пусто — auth выключен на сервере). */
+    private fun apiKeyProvider(): String = apiKeyStore?.apiKey ?: ""
+
+    /** Stage 84: хранилище ключа; устанавливается в SvitGridApp после RetrofitClient.installApiKeyStore. */
+    var apiKeyStore: com.sunlink.svitgrid.data.ApiKeyStore? = null
 
     /** Зупиняє клієнт і знімає підписку на зміну адреси. */
     fun stopLiveUpdates() {
@@ -143,13 +176,18 @@ class MainViewModel(private val repository: DataRepository) : ViewModel() {
 
     private fun handleTransportState(state: TelemetryWebSocketClient.WsTransportState) {
         _liveTransport.value = state
+        if (state == TelemetryWebSocketClient.WsTransportState.UNAUTHORIZED) {
+            // Stage 84: handshake отклонён — понятное сообщение, данные сохраняем.
+            applyError(authRequiredMessage)
+            return
+        }
         if (state != TelemetryWebSocketClient.WsTransportState.RECONNECTING) return
         // REST як резервний механізм: один запит, без створення другого poller.
         viewModelScope.launch {
             val result = try {
                 repository.loadInverterData()
             } catch (e: Exception) {
-                Log.w(tag, "REST fallback failed", e)
+                AppLog.w(tag, "REST fallback failed", e)
                 null
             }
             if (result is Result.Success) {
@@ -180,11 +218,11 @@ class MainViewModel(private val repository: DataRepository) : ViewModel() {
                     }
                 } else {
                     val e = (result as? Result.Error)?.exception
-                    Log.w(tag, "loadData failed", e)
+                    AppLog.w(tag, "loadData failed", e)
                     applyError("Помилка завантаження: ${e?.message}")
                 }
             } catch (e: Exception) {
-                Log.e(tag, "loadData crashed", e)
+                AppLog.e(tag, "loadData crashed", e)
                 applyError("Помилка: ${e.javaClass.simpleName}: ${e.message}")
             }
         }
@@ -309,10 +347,10 @@ class MainViewModel(private val repository: DataRepository) : ViewModel() {
                 if (result is Result.Success) {
                     _inverters.value = result.data
                 } else {
-                    Log.w(tag, "loadInverters failed")
+                    AppLog.w(tag, "loadInverters failed")
                 }
             } catch (e: Exception) {
-                Log.w(tag, "loadInverters crashed", e)
+                AppLog.w(tag, "loadInverters crashed", e)
             }
         }
     }
@@ -366,7 +404,7 @@ class MainViewModel(private val repository: DataRepository) : ViewModel() {
             val result = try {
                 repository.loadFullTelemetry()
             } catch (e: Exception) {
-                Log.w(tag, "loadFullTelemetry failed", e)
+                AppLog.w(tag, "loadFullTelemetry failed", e)
                 null
             }
             if (result is Result.Success) {
@@ -387,7 +425,7 @@ class MainViewModel(private val repository: DataRepository) : ViewModel() {
             val result = try {
                 repository.loadHistorySeries(parameter, period)
             } catch (e: Exception) {
-                Log.w(tag, "loadSeries failed", e)
+                AppLog.w(tag, "loadSeries failed", e)
                 null
             }
             if (result is Result.Success) {
@@ -405,7 +443,7 @@ class MainViewModel(private val repository: DataRepository) : ViewModel() {
             val result = try {
                 repository.loadHistorySeries(parameter, period)
             } catch (e: Exception) {
-                Log.w(tag, "loadSeriesFor $parameter failed", e)
+                AppLog.w(tag, "loadSeriesFor $parameter failed", e)
                 null
             }
             if (result is Result.Success) {
@@ -420,7 +458,7 @@ class MainViewModel(private val repository: DataRepository) : ViewModel() {
             val result = try {
                 repository.loadTelemetryQuality()
             } catch (e: Exception) {
-                Log.w(tag, "loadTelemetryQuality failed", e)
+                AppLog.w(tag, "loadTelemetryQuality failed", e)
                 null
             }
             if (result is Result.Success) _telemetryQuality.value = result.data
@@ -433,7 +471,7 @@ class MainViewModel(private val repository: DataRepository) : ViewModel() {
             val result = try {
                 repository.loadStats(parameter, start, end)
             } catch (e: Exception) {
-                Log.w(tag, "loadStats failed", e)
+                AppLog.w(tag, "loadStats failed", e)
                 null
             }
             if (result is Result.Success) _stats.value = result.data
@@ -452,6 +490,10 @@ class MainViewModel(private val repository: DataRepository) : ViewModel() {
 
     private fun applySuccess(data: InverterData, status: InverterStatus) {
         lastGood = Pair(data, status)
+        if (_authRequired.value) {
+            _authRequired.value = false
+            RetrofitClient.authInterceptor()?.resetAuthFailures()
+        }
         _uiState.value = InverterUiState.Success(
             data = data,
             status = status,
@@ -462,11 +504,13 @@ class MainViewModel(private val repository: DataRepository) : ViewModel() {
     /**
      * Помилка/offline: зберігаємо останні добрі дані, щоб UI показав їх
      * як застарілі, а не підміняв нулями.
+     * Stage 84: при 401/403 показуємо підказку про ключ замість технічної помилки.
      */
     private fun applyError(message: String) {
         val previous = lastGood
+        val effective = if (noteAuthFailure()) authRequiredMessage else message
         _uiState.value = InverterUiState.Error(
-            message = message,
+            message = effective,
             data = previous?.first,
             status = previous?.second,
             stale = previous != null

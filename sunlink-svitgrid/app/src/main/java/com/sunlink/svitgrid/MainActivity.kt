@@ -30,6 +30,11 @@ class MainActivity : ComponentActivity() {
             isAppearanceLightNavigationBars = false
         }
         val settings = SettingsRepository(this)
+        // Stage 84: ключ подключается до первой композиции — ViewModel не успеет
+        // сделать запрос без заголовка. Без ключа поведение прежнее.
+        com.sunlink.svitgrid.network.RetrofitClient.installApiKeyStore(
+            com.sunlink.svitgrid.data.ApiKeyStore.get(this)
+        )
         setContent {
             // Міграція виконується навіть якщо controllers завжди тёмний:
             // вона очищає застарілі SYSTEM/LIGHT у SharedPreferences.

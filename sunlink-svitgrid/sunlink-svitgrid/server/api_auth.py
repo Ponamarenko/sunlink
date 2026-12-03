@@ -22,6 +22,7 @@ from typing import Dict, Optional
 from fastapi import Header, HTTPException
 
 API_KEY_ENV = "SUNLINK_API_KEY"
+CORS_ORIGINS_ENV = "SUNLINK_CORS_ORIGINS"
 WS_TICKET_PREFIX = "sunlink-ticket."
 WS_TICKET_TTL_SECONDS = 30
 
@@ -91,3 +92,35 @@ def auth_status() -> Dict[str, object]:
         "api_key_env": API_KEY_ENV,
         "ws_ticket_ttl_seconds": WS_TICKET_TTL_SECONDS,
     }
+
+
+def parse_cors_origins(raw: Optional[str]) -> list:
+    """Explicit allowlist from `SUNLINK_CORS_ORIGINS` (comma-separated).
+
+    - Empty / unset -> empty list: no cross-origin browser access at all.
+    - `*` is rejected: with credentials enabled a wildcard is unsafe and
+      Starlette would echo any Origin back. Non-http(s) or malformed
+      entries are dropped rather than trusted.
+    - Android (OkHttp) is not a browser and is unaffected by CORS.
+    """
+    origins = []
+    for part in (raw or "").split(","):
+        candidate = part.strip().rstrip("/")
+        if not candidate or candidate == "*":
+            continue
+        if not (candidate.startswith("https://") or candidate.startswith("http://")):
+            continue
+        if any(ch.isspace() for ch in candidate) or "://" not in candidate:
+            continue
+        host = candidate.split("://", 1)[1]
+        if not host or "/" in host or "?" in host or "#" in host or "@" in host:
+            continue
+        if candidate not in origins:
+            origins.append(candidate)
+    return origins
+
+
+def cors_config() -> Dict[str, object]:
+    """Non-secret CORS status for health/diagnostics."""
+    origins = parse_cors_origins(os.getenv(CORS_ORIGINS_ENV))
+    return {"cors_origins_count": len(origins), "cors_env": CORS_ORIGINS_ENV}

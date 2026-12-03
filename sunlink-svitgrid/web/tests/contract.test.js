@@ -115,3 +115,31 @@ test("production build uses relative asset paths", () => {
   assert.match(html, /src="\.\/src\/main\.js"/);
   assert.ok(!html.includes("cdn."));
 });
+
+test("Stage 84 health contract: auth and CORS flags are accepted, no origin required", async () => {
+  const { ApiClient } = await import("../src/api.js");
+  const calls = [];
+  const fetchImpl = async (url, options) => {
+    calls.push({ url, headers: options.headers });
+    return {
+      ok: true,
+      json: async () => ({
+        status: "ok", read_only: true, source: "deye_modbus", connection_status: true,
+        timestamp: "2026-12-03T10:00:00Z",
+        auth_enabled: true, api_key_env: "SUNLINK_API_KEY", ws_ticket_ttl_seconds: 30,
+        cors_origins_count: 1, cors_env: "SUNLINK_CORS_ORIGINS",
+      }),
+    };
+  };
+  const client = new ApiClient("https://sunlink.pp.ua:9443", { fetchImpl, apiKey: "k" });
+  const health = await client.getHealth();
+  assert.equal(health.auth_enabled, true);
+  assert.equal(health.cors_origins_count, 1);
+  // The client never sends an Origin header itself and never puts the key in the URL.
+  assert.equal(calls[0].headers.Origin, undefined);
+  const parsed = new URL(calls[0].url);
+  assert.equal(parsed.search, "");
+  assert.equal(parsed.username, "");
+  assert.equal(parsed.password, "");
+  assert.ok(!JSON.stringify(health).includes("web.example"));
+});

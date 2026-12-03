@@ -68,6 +68,7 @@ android {
 }
 
 dependencies {
+    implementation("androidx.security:security-crypto:1.1.0")
     val composeBom = platform("androidx.compose:compose-bom:2024.06.00")
     implementation(composeBom)
 

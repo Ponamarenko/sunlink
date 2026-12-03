@@ -15,7 +15,10 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import android.content.Context
 import android.widget.Toast
@@ -23,6 +26,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import com.sunlink.svitgrid.BuildConfig
 import com.sunlink.svitgrid.R
+import com.sunlink.svitgrid.data.ApiKeyStore
 import com.sunlink.svitgrid.data.SettingsRepository
 import com.sunlink.svitgrid.network.RetrofitClient
 import com.sunlink.svitgrid.ui.debug.DebugScreen
@@ -60,6 +64,8 @@ fun SvitGridApp(repository: DataRepository = DataRepository(RetrofitClient.getAp
     val context = LocalContext.current
     LaunchedEffect(Unit) {
         val repo = SettingsRepository(context)
+        // Stage 84: idempotent — MainActivity уже установил store; повтор безопасен.
+        RetrofitClient.installApiKeyStore(ApiKeyStore.get(context))
         RetrofitClient.setBaseUrl(repo.getBaseUrl())
     }
     val navController = rememberNavController()
@@ -197,8 +203,15 @@ fun SettingsScreen(vm: MainViewModel = viewModel(), previewRepo: SettingsReposit
     var downloading by remember { mutableStateOf(false) }
     var downloadProgress by remember { mutableStateOf(0) }
     var downloadError by remember { mutableStateOf<String?>(null) }
+    // Stage 84: API key — зберігається лише в ApiKeyStore (Keystore), не в repo.
+    val apiKeyStore = remember { ApiKeyStore.get(context) }
+    var apiKeyInput by remember { mutableStateOf("") }
+    var apiKeyConfigured by remember { mutableStateOf(apiKeyStore.hasKey) }
+    var apiKeySaved by remember { mutableStateOf(false) }
+    val authRequired by vm.authRequired.collectAsState()
 
     LaunchedEffect(Unit) { vm.setPollInterval(pollSeconds) }
+    LaunchedEffect(Unit) { vm.apiKeyStore = apiKeyStore }
 
     // Stitch-специфічні примітиви цього екрану: surface-container секції з
     // hairline-розділювачами, read-only рядки та сегментовані чипи.
@@ -340,10 +353,99 @@ fun SettingsScreen(vm: MainViewModel = viewModel(), previewRepo: SettingsReposit
             SettingsDivider()
             ReadOnlyRow(
                 "Стан з'єднання",
-                if (success?.status?.online == true) "Підключено" else "Недоступно",
-                valueColor = if (success?.status?.online == true) colors.battery else colors.textSecondary,
+                when {
+                    authRequired -> "Потрібен API key"
+                    success?.status?.online == true -> "Підключено"
+                    else -> "Недоступно"
+                },
+                valueColor = when {
+                    authRequired -> colors.error
+                    success?.status?.online == true -> colors.battery
+                    else -> colors.textSecondary
+                },
                 mono = false
             )
+        }
+        // 2b. Stage 84: API key для захищеного backend. Поле ніколи не показує
+        // збережений ключ — лише факт наявності; введення замінює значення.
+        SettingsCard {
+            DetailRow(
+                "API key",
+                when {
+                    apiKeyConfigured -> "Збережено у захищеному сховищі (Keystore)"
+                    else -> "Не задано — сервер без авторизації працює як раніше"
+                }
+            ) {
+                if (apiKeyConfigured) {
+                    Icon(
+                        Icons.Default.Check,
+                        contentDescription = "Ключ збережено",
+                        tint = colors.battery,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+            if (authRequired) {
+                SettingsDivider()
+                Text(
+                    "Сервер відхилив запит (401/403). Перевірте ключ.",
+                    style = SunLinkTypography.caption,
+                    color = colors.error,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                )
+            }
+            SettingsDivider()
+            OutlinedTextField(
+                value = apiKeyInput,
+                onValueChange = { apiKeyInput = it; apiKeySaved = false },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                label = { Text(if (apiKeyConfigured) "Новий API key" else "API key") },
+                placeholder = { Text(if (apiKeyConfigured) "••••••••" else "Вставте ключ") },
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Password,
+                    autoCorrect = false
+                ),
+                textStyle = SunLinkTypography.mono
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(PremiumTokens.spaceSm)
+            ) {
+                Button(
+                    onClick = {
+                        val value = apiKeyInput.trim()
+                        if (value.isEmpty()) return@Button
+                        apiKeyStore.setApiKey(value)
+                        apiKeyInput = ""
+                        apiKeyConfigured = apiKeyStore.hasKey
+                        apiKeySaved = true
+                        vm.onApiKeyChanged()
+                        vm.checkConnection()
+                    },
+                    enabled = apiKeyInput.isNotBlank()
+                ) { Text("Зберегти") }
+                OutlinedButton(
+                    onClick = {
+                        apiKeyStore.clear()
+                        apiKeyInput = ""
+                        apiKeyConfigured = false
+                        apiKeySaved = false
+                        vm.onApiKeyChanged()
+                        vm.checkConnection()
+                    },
+                    enabled = apiKeyConfigured
+                ) { Text("Очистити") }
+                if (apiKeySaved) {
+                    Text(
+                        "Збережено",
+                        style = SunLinkTypography.caption,
+                        color = colors.battery,
+                        modifier = Modifier.align(Alignment.CenterVertically)
+                    )
+                }
+            }
         }
         if (BuildConfig.DEBUG) {
             Spacer(Modifier.height(PremiumTokens.spaceSm))

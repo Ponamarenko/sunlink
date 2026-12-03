@@ -15,6 +15,37 @@ object RetrofitClient {
     private var retrofit: Retrofit? = null
     private var realService: ApiService? = null
 
+    /** Stage 84: источник API key; null — заголовок не добавляется (совместимость). */
+    @Volatile private var apiKeyProvider: (() -> String)? = null
+    @Volatile private var apiKeyInterceptor: ApiKeyInterceptor? = null
+
+    /**
+     * Stage 84: подключает хранилище ключа. Вызывается один раз при старте
+     * (SvitGridApp) до первого запроса. Без вызова клиент работает как раньше.
+     */
+    fun installApiKeyStore(store: com.sunlink.svitgrid.data.ApiKeyStore) {
+        apiKeyProvider = { store.apiKey }
+        // Если клиент уже создан — пересоздаём, чтобы interceptor попал в цепочку.
+        if (okHttpClient != null) {
+            okHttpClient?.dispatcher?.cancelAll()
+            realService = null
+            retrofit = null
+            okHttpClient = null
+        }
+    }
+
+    /** Stage 84: interceptor ключа (null, если store не установлен). */
+    fun authInterceptor(): ApiKeyInterceptor? = apiKeyInterceptor
+
+    /**
+     * Stage 84 test hook: installs a raw key provider (or removes it with null)
+     * without an Android [com.sunlink.svitgrid.data.ApiKeyStore].
+     */
+    internal fun installApiKeyStoreForTesting(provider: (() -> String)?) {
+        apiKeyProvider = provider
+        apiKeyInterceptor = if (provider == null) null else ApiKeyInterceptor(provider)
+    }
+
     /** Stage 29: подписчики на смену адреса (WebSocket должен переподключиться). */
     private val baseUrlListeners = mutableListOf<(String) -> Unit>()
 
@@ -35,13 +66,18 @@ object RetrofitClient {
                 // Тело запросов логируем только в debug; release — минимум.
                 level = if (BuildConfig.DEBUG) HttpLoggingInterceptor.Level.BODY
                 else HttpLoggingInterceptor.Level.NONE
+                // Stage 84: ключ никогда не попадает в логи, даже в debug.
+                redactHeader(ApiKeyInterceptor.HEADER)
             }
-            okHttpClient = OkHttpClient.Builder()
+            val authInterceptor = apiKeyProvider?.let { ApiKeyInterceptor(it) }
+            apiKeyInterceptor = authInterceptor
+            val builder = OkHttpClient.Builder()
                 .addInterceptor(logging)
                 .connectTimeout(30, TimeUnit.SECONDS)
                 .readTimeout(30, TimeUnit.SECONDS)
                 .writeTimeout(30, TimeUnit.SECONDS)
-                .build()
+            if (authInterceptor != null) builder.addInterceptor(authInterceptor)
+            okHttpClient = builder.build()
             retrofit = Retrofit.Builder()
                 .baseUrl(baseUrl)
                 .client(okHttpClient!!)

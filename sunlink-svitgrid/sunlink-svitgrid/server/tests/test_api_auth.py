@@ -108,3 +108,60 @@ class TestWsTicket(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestCorsAllowlist(unittest.TestCase):
+    """Stage 84: explicit CORS allowlist, never wildcard with credentials."""
+
+    def _preflight(self, origin: str) -> "object":
+        # CORS middleware reads the allowlist once at app construction.
+        import importlib
+        app = importlib.reload(deye_gateway).app
+        with TestClient(app) as client:
+            return client.options(
+                "/api/telemetry/full",
+                headers={
+                    "Origin": origin,
+                    "Access-Control-Request-Method": "GET",
+                    "Access-Control-Request-Headers": "X-API-Key",
+                },
+            )
+
+    def test_parse_rejects_wildcard_and_garbage(self):
+        self.assertEqual(api_auth.parse_cors_origins(None), [])
+        self.assertEqual(api_auth.parse_cors_origins(""), [])
+        self.assertEqual(api_auth.parse_cors_origins("  ,  "), [])
+        self.assertEqual(api_auth.parse_cors_origins("*"), [])
+        self.assertEqual(api_auth.parse_cors_origins("*, https://a.example"), ["https://a.example"])
+        self.assertEqual(api_auth.parse_cors_origins("ftp://x, javascript:alert(1), notaurl"), [])
+        self.assertEqual(
+            api_auth.parse_cors_origins("https://a.example/, https://a.example, http://192.168.1.5:4173"),
+            ["https://a.example", "http://192.168.1.5:4173"],
+        )
+        self.assertEqual(api_auth.parse_cors_origins("https://user:pw@host"), [])
+
+    def test_allowed_origin_is_echoed_and_unknown_is_not(self):
+        with patch.dict(os.environ, {api_auth.CORS_ORIGINS_ENV: "https://web.example"}):
+            allowed = self._preflight("https://web.example")
+            denied = self._preflight("https://evil.example")
+        self.assertEqual(allowed.status_code, 200)
+        self.assertEqual(allowed.headers.get("access-control-allow-origin"), "https://web.example")
+        self.assertEqual(allowed.headers.get("access-control-allow-credentials"), "true")
+        self.assertIn("X-API-Key", allowed.headers.get("access-control-allow-headers", ""))
+        self.assertNotEqual(denied.headers.get("access-control-allow-origin"), "https://evil.example")
+        self.assertNotEqual(denied.headers.get("access-control-allow-origin"), "*")
+
+    def test_empty_config_allows_no_origin(self):
+        with patch.dict(os.environ, {api_auth.CORS_ORIGINS_ENV: ""}):
+            response = self._preflight("https://web.example")
+        self.assertIsNone(response.headers.get("access-control-allow-origin"))
+
+    def test_health_reports_cors_without_origins(self):
+        import importlib
+        with patch.dict(os.environ, {api_auth.CORS_ORIGINS_ENV: "https://web.example"}):
+            app = importlib.reload(deye_gateway).app
+            with TestClient(app) as client:
+                health = client.get("/api/health").json()
+        self.assertEqual(health["cors_origins_count"], 1)
+        self.assertEqual(health["cors_env"], "SUNLINK_CORS_ORIGINS")
+        self.assertNotIn("web.example", str(health))

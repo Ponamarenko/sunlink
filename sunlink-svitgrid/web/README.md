@@ -23,13 +23,17 @@ Backend за замовчуванням: `https://sunlink.pp.ua:9443`; змін�
 
 | Endpoint | Використання | Формат |
 |---|---|---|
-| `GET /api/health` | `ApiClient.getHealth()` (UI не показує) | `status`, `read_only`, `source`, `connection_status`, `timestamp` |
+| `GET /api/health` | `ApiClient.getHealth()` (UI не показує) | `status`, `read_only`, `source`, `connection_status`, `timestamp`, `auth_enabled`, `api_key_env`, `ws_ticket_ttl_seconds`, `cors_origins_count`, `cors_env` |
 | `GET /api/telemetry/full` | initial snapshot | `source, timestamp, connection_status, stale, inverter_id, categories, sequence`; кожен measurement має `raw_value, normalized_value, unit, confidence, quality, address, timestamp, verification, last_updated, origin, carried_over` |
 | `GET /api/telemetry/quality` | діагностика | `stale, known/available/unavailable_parameters, by_confidence, categories, active_registers, extended_polling, connection_status, last_success, last_error, missed_cycles, last_cycle_ms, cycles, failed_cycles, error_count, polling_state, sequence` |
 | `GET /api/history/series?parameter=&period=24h\|7d\|30d` | graph/CSV | `inverter_id, parameter, period, start, end, interval_seconds, unit, count, available_points, missing_points, points[{timestamp,value,gap,samples}]` |
 | `WS /ws` | live updates | `live_data`: `data` (плоскі parameter→measurement), `status`, `timestamp` циклу, `sequence` |
 
-Помилки FastAPI: HTTP status + `{"detail": "..."}`; клієнт показує detail без API key. Backend **не вимагає авторизації**; `X-API-Key` — опційний client-side header для майбутніх версій, server його не перевіряє.
+Помилки FastAPI: HTTP status + `{"detail": "..."}`; клієнт показує detail без API key.
+
+**Авторизація (Stage 83/84, repo-only — на production вимкнена).** Backend перевіряє `X-API-Key` лише якщо задано `SUNLINK_API_KEY`; `/api/health` повертає `auth_enabled: true|false`. Web: REST шле ключ у заголовку; для WebSocket спочатку `POST /api/auth/ws-ticket` (одноразовий ticket, TTL 30 с), потім `new WebSocket(url, ["sunlink-ticket.<token>"])` — ключ ніколи не потрапляє в URL. Стани: `unauthorized` (401/403 — без retry, потрібен правильний ключ), `reconnecting`, `open`, `unavailable`. Android (OkHttp) шле `X-API-Key` прямо на WS-handshake і в REST — ticket не потрібен.
+
+**CORS (Stage 84).** Backend дозволяє лише origins з `SUNLINK_CORS_ORIGINS` (через кому, без `*`); порожньо — жодного cross-origin доступу. Android CORS не стосується. Web UI, розміщений на іншому origin, має бути доданий у цей список — домен не зашитий у код.
 
 Contract-тести використовують реальні capture-responses у `web/tests/fixtures/` (отримані read-only у попередніх етапах), не вигадані дані.
 

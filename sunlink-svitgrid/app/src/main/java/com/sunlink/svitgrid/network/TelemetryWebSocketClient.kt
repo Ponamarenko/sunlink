@@ -26,9 +26,11 @@ class TelemetryWebSocketClient internal constructor(
     private val onMessage: (LiveDataMessageDto) -> Unit,
     private val onState: (WsTransportState) -> Unit,
     private val clientFactory: () -> OkHttpClient = { defaultClient() },
-    private val registerUrlListener: Boolean = true
+    private val registerUrlListener: Boolean = true,
+    /** Stage 84: API key для handshake (OkHttp умеет заголовки, ticket не нужен). */
+    private val apiKeyProvider: () -> String = { "" }
 ) {
-    enum class WsTransportState { CONNECTING, OPEN, RECONNECTING, CLOSED }
+    enum class WsTransportState { CONNECTING, OPEN, RECONNECTING, CLOSED, UNAUTHORIZED }
 
     companion object {
         private const val INITIAL_BACKOFF_MS = 1_000L
@@ -96,7 +98,11 @@ class TelemetryWebSocketClient internal constructor(
         if (stopped) return
         val url = urlProvider()
         val request = try {
-            Request.Builder().url(url).build()
+            val builder = Request.Builder().url(url)
+            val key = apiKeyProvider()
+            // Ключ — только в заголовке, никогда в URL/query.
+            if (key.isNotEmpty()) builder.header(ApiKeyInterceptor.HEADER, key)
+            builder.build()
         } catch (e: Exception) {
             scheduleReconnect()
             return
@@ -138,6 +144,12 @@ class TelemetryWebSocketClient internal constructor(
                 )
                 if (!isCurrent(myGeneration)) return
                 this@TelemetryWebSocketClient.webSocket = null
+                // Stage 84: 401/403 на handshake — ключ не подойдёт при повторе,
+                // не крутим reconnect, а сообщаем подписчику через состояние.
+                if (response?.code == 401 || response?.code == 403) {
+                    onState(WsTransportState.UNAUTHORIZED)
+                    return
+                }
                 scheduleReconnect()
             }
         })
