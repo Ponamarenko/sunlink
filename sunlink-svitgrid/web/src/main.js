@@ -37,11 +37,18 @@ const dashboard = new Dashboard(root, {
     URL.revokeObjectURL(url);
   },
   onBaseUrlChange(url, key) {
-    const normalized = saveBaseUrl(url);
-    sessionStorage.setItem("sunlink.web.apiKey", key);
-    client.apiKey = key;
+    let normalized;
+    try {
+      normalized = saveBaseUrl(url);
+    } catch (error) {
+      dashboard.setState({ error: error.message });
+      return;
+    }
+    if (key) sessionStorage.setItem("sunlink.web.apiKey", key);
+    else sessionStorage.removeItem("sunlink.web.apiKey");
+    client.apiKey = key || "";
     client.setBaseUrl(normalized);
-    dashboard.setState({ baseUrl: normalized, apiKey: key });
+    dashboard.setState({ baseUrl: normalized, apiKey: client.apiKey, error: null });
     initialize();
   },
 });

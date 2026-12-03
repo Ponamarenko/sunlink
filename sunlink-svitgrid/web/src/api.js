@@ -1,7 +1,9 @@
-import { normalizeBaseUrl } from "./config.js";
+import { parseBaseUrl } from "./config.js";
 
 export function toWsUrl(baseUrl) {
-  const url = new URL(normalizeBaseUrl(baseUrl));
+  const normalized = parseBaseUrl(baseUrl);
+  if (!normalized) throw new Error("Invalid backend URL");
+  const url = new URL(normalized);
   url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
   url.pathname = "/ws";
   url.search = "";
@@ -11,7 +13,7 @@ export function toWsUrl(baseUrl) {
 
 export class ApiClient {
   constructor(baseUrl, options = {}) {
-    this.baseUrl = normalizeBaseUrl(baseUrl);
+    this.baseUrl = parseBaseUrl(baseUrl) || "";
     this.apiKey = options.apiKey || "";
     const has = (key) => Object.prototype.hasOwnProperty.call(options, key);
     this.fetchImpl = has("fetchImpl")
@@ -27,7 +29,7 @@ export class ApiClient {
   }
 
   setBaseUrl(baseUrl) {
-    this.baseUrl = normalizeBaseUrl(baseUrl);
+    this.baseUrl = parseBaseUrl(baseUrl) || "";
   }
 
   headers() {
@@ -37,6 +39,7 @@ export class ApiClient {
   }
 
   async request(path, signal) {
+    if (!this.baseUrl) throw new Error("Backend URL is not configured");
     if (!this.fetchImpl) throw new Error("fetch is not available");
     const response = await this.fetchImpl(`${this.baseUrl}${path}`, {
       headers: this.headers(),
@@ -60,6 +63,10 @@ export class ApiClient {
     this.stop();
     this.stopped = false;
     this.reconnectDelayMs = 1000;
+    if (!this.baseUrl) {
+      onState?.({ state: "unavailable", detail: "Backend URL не налаштовано" });
+      return;
+    }
     if (!this.WebSocketImpl) {
       onState?.({ state: "unavailable", detail: "WebSocket недоступний у цьому середовищі" });
       return;
@@ -67,7 +74,13 @@ export class ApiClient {
     const open = () => {
       if (this.stopped) return;
       onState?.({ state: "connecting" });
-      const socket = new this.WebSocketImpl(toWsUrl(this.baseUrl));
+      let socket;
+      try {
+        socket = new this.WebSocketImpl(toWsUrl(this.baseUrl));
+      } catch (error) {
+        onState?.({ state: "unavailable", detail: error.message });
+        return;
+      }
       this.socket = socket;
       socket.onopen = () => {
         this.reconnectDelayMs = 1000;

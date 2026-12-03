@@ -54,10 +54,19 @@ const TABS = [
   ["grid", "Grid"], ["load", "Load"], ["inverter", "Inverter"],
 ];
 
-function esc(value) {
+export function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"']/g, (char) => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
   })[char]);
+}
+const esc = escapeHtml;
+
+export function nextTabIndex(key, current, count) {
+  if (key === "ArrowRight") return (current + 1) % count;
+  if (key === "ArrowLeft") return (current - 1 + count) % count;
+  if (key === "Home") return 0;
+  if (key === "End") return count - 1;
+  return current;
 }
 
 function badge(status) {
@@ -224,7 +233,11 @@ export class Dashboard {
       <h2>Підключення</h2>
       <label for="cfg-base-url">Backend URL<input id="cfg-base-url" name="baseUrl" value="${esc(this.state.baseUrl)}"></label>
       <label for="cfg-api-key">API ключ (необов'язково)<input id="cfg-api-key" name="apiKey" type="password" value="${esc(this.state.apiKey)}"></label>
-      <div class="dialog-actions"><button value="cancel" class="ghost">Скасувати</button><button value="save" id="save-settings">Зберегти</button></div>
+      <div class="dialog-actions">
+        <button type="button" class="ghost" data-action="clear-key">Очистити ключ</button>
+        <button value="cancel" class="ghost">Скасувати</button>
+        <button value="save" id="save-settings">Зберегти</button>
+      </div>
     </form></dialog>`;
 
     this.root.querySelectorAll("[data-tab]").forEach((button) =>
@@ -249,5 +262,19 @@ export class Dashboard {
       this.state = { ...this.state, baseUrl, apiKey };
       this.onBaseUrlChange(baseUrl, apiKey);
     });
+    dialog?.querySelector("[data-action='clear-key']")?.addEventListener("click", () => {
+      const input = dialog.querySelector("[name='apiKey']");
+      if (input) input.value = "";
+      this.state = { ...this.state, apiKey: "" };
+      this.onBaseUrlChange(this.state.baseUrl, "");
+    });
+    const tabButtons = [...this.root.querySelectorAll("[data-tab]")];
+    tabButtons.forEach((button, index) => button.addEventListener("keydown", (event) => {
+      const next = nextTabIndex(event.key, index, tabButtons.length);
+      if (next === index) return;
+      event.preventDefault();
+      tabButtons[next].focus();
+      tabButtons[next].click();
+    }));
   }
 }

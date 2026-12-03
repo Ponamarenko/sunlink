@@ -17,7 +17,7 @@ npm run build # dist/
 
 `npm start` використовує `python3 -m http.server`. ES-модулі не працюють через `file://`.
 
-Backend за замовчуванням: `https://sunlink.pp.ua:9443`; змінюється в UI і зберігається в `localStorage`. WS URL: `wss://host:9443/ws`. Поточний backend авторизації не вимагає; опційний `X-API-Key` зберігається лише в `sessionStorage`.
+Backend за замовчуванням: `https://sunlink.pp.ua:9443`; змінюється в UI і зберігається в `localStorage`. Допускається тільки `http(s)://host[:port]` без path/query/hash/credentials; `HTTP→ws`, `HTTPS→wss`. Поточний backend авторизації не вимагає; опційний `X-API-Key` зберігається лише в `sessionStorage` (живе до закриття вкладки) і ніколи не додається в URL. Кнопка «Очистити ключ» видаляє його з `sessionStorage` і з майбутніх REST-запитів.
 
 ## Напрямки потоків
 
@@ -45,6 +45,15 @@ Backend за замовчуванням: `https://sunlink.pp.ua:9443`; змін�
 ## Доступність
 
 Skip-link, ARIA-ролі для вкладок/графа, `aria-pressed`, `aria-label`, видимий focus, горизонтальний скрол вкладок на мобільних, таблиці в `.table-scroll`.
+
+## Безпека та acceptance
+
+- Усі рядки backend/DTO/історії/помилок/настроек екрануються перед вставкою в DOM (`escapeHtml`).
+- Вихідні залежності відсутні: немає зовнішніх шрифтів, зображень, скриптів, аналітики; єдиний адресат — налаштований backend.
+- Збірка копіює тільки `index.html`, `styles.css` і `src/`; тести/fixtures/секрети в `dist/` не потрапляють.
+- Автоматичні перевірки: XSS-рядки, валідація URL, API key в header/помилках, Clear key, статична збірка, arrow-key навігація вкладок.
+- Локальний HTTP smoke: `GET /` → 200, `GET /src/main.js` → 200.
+- Браузерні сценарії з реальним рендерингом (initial load, offline/backend error, WS reconnect, mobile layout, CSV download) у цьому середовищі не автоматизовані — див. Stage 80 report.
 
 ## Обмеження
 
