@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { ApiClient, toWsUrl } from "../src/api.js";
-import { normalizeBaseUrl, loadBaseUrl, saveBaseUrl } from "../src/config.js";
+import { DEFAULT_BASE_URL, normalizeBaseUrl, loadBaseUrl, saveBaseUrl, sameOriginBaseUrl } from "../src/config.js";
 
 test("https base becomes wss /ws", () => {
   assert.equal(toWsUrl("https://sunlink.pp.ua:9443"), "wss://sunlink.pp.ua:9443/ws");
@@ -52,4 +52,27 @@ test("missing WebSocket implementation is reported, not faked", () => {
   const client = new ApiClient("https://sunlink.pp.ua:9443", { websocketImpl: null });
   client.connect(() => {}, (state) => states.push(state));
   assert.equal(states[0].state, "unavailable");
+});
+
+test("Stage 86: default backend is the page origin when served same-origin", () => {
+  const https = { protocol: "https:", origin: "https://sunlink.pp.ua:9443" };
+  const http = { protocol: "http:", origin: "http://192.168.25.20:8800" };
+  assert.equal(loadBaseUrl(null, https), "https://sunlink.pp.ua:9443");
+  assert.equal(loadBaseUrl(null, http), "http://192.168.25.20:8800");
+  assert.equal(toWsUrl(loadBaseUrl(null, https)), "wss://sunlink.pp.ua:9443/ws");
+  assert.equal(toWsUrl(loadBaseUrl(null, http)), "ws://192.168.25.20:8800/ws");
+});
+
+test("Stage 86: a saved backend URL wins over the page origin", () => {
+  const store = new Map();
+  const storage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
+  saveBaseUrl("https://other.example:9443", storage);
+  assert.equal(loadBaseUrl(storage, { protocol: "https:", origin: "https://sunlink.pp.ua:9443" }), "https://other.example:9443");
+});
+
+test("Stage 86: non-http origins (file://, opaque) fall back to the public default", () => {
+  assert.equal(sameOriginBaseUrl({ protocol: "file:", origin: "null" }), null);
+  assert.equal(sameOriginBaseUrl({ protocol: "https:", origin: "null" }), null);
+  assert.equal(sameOriginBaseUrl(null), null);
+  assert.equal(loadBaseUrl(null, { protocol: "file:", origin: "null" }), DEFAULT_BASE_URL);
 });

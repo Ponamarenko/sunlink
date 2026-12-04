@@ -19,9 +19,12 @@ from typing import Dict, List, Optional, Any
 from dataclasses import dataclass, asdict
 from pymodbus.client import ModbusTcpClient
 from pymodbus.exceptions import ModbusIOException
+from pathlib import Path
+
 from fastapi import (
     FastAPI, HTTPException, WebSocket, WebSocketDisconnect, Query, Depends,
 )
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.middleware.cors import CORSMiddleware
 import uvicorn
 from pydantic import BaseModel
@@ -447,6 +450,68 @@ class DeyeGateway:
 
 
 # ------------------------------------------------------------------
+# Stage 86: same-origin Web UI at /app (static bundle from web/dist)
+# ------------------------------------------------------------------
+
+WEB_APP_PREFIX = "/app"
+WEB_DIST_ENV = "SUNLINK_WEB_DIST"
+_DEFAULT_WEB_DIST = Path(__file__).resolve().parent / "web" / "dist"
+_WEB_STATIC_TYPES = {
+    ".html": "text/html; charset=utf-8",
+    ".css": "text/css; charset=utf-8",
+    ".js": "text/javascript; charset=utf-8",
+    ".mjs": "text/javascript; charset=utf-8",
+    ".json": "application/json",
+    ".svg": "image/svg+xml",
+    ".png": "image/png",
+    ".ico": "image/x-icon",
+    ".webmanifest": "application/manifest+json",
+    ".txt": "text/plain; charset=utf-8",
+    ".map": "application/json",
+}
+
+
+def web_dist_dir() -> Path:
+    """Directory with the built Web UI; SUNLINK_WEB_DIST overrides the default."""
+    configured = os.getenv(WEB_DIST_ENV, "").strip()
+    return Path(configured) if configured else _DEFAULT_WEB_DIST
+
+
+def resolve_web_asset(dist: Path, relative: str) -> Optional[Path]:
+    """Map a URL path under /app/ to a file inside dist, or None.
+
+    Rejects traversal, absolute paths, hidden files and anything that is not a
+    regular file with a known static extension. Never raises.
+    """
+    if not relative or relative.startswith("/") or "\\" in relative or "\x00" in relative:
+        return None
+    parts = [p for p in relative.split("/") if p]
+    if not parts or any(p in (".", "..") or p.startswith(".") for p in parts):
+        return None
+    candidate = dist.joinpath(*parts)
+    try:
+        resolved = candidate.resolve(strict=True)
+        dist_resolved = dist.resolve(strict=True)
+    except (OSError, RuntimeError):
+        return None
+    if dist_resolved not in resolved.parents:
+        return None
+    if not resolved.is_file():
+        return None
+    if resolved.suffix.lower() not in _WEB_STATIC_TYPES:
+        return None
+    return resolved
+
+
+def _web_file_response(path: Path) -> FileResponse:
+    return FileResponse(
+        path,
+        media_type=_WEB_STATIC_TYPES[path.suffix.lower()],
+        headers={"Cache-Control": "no-cache", "X-Content-Type-Options": "nosniff"},
+    )
+
+
+# ------------------------------------------------------------------
 # FastAPI приложение
 # ------------------------------------------------------------------
 
@@ -480,6 +545,36 @@ class ReadRequest(BaseModel):
 async def root():
     """Базовый endpoint."""
     return {"message": "Deye Gateway API", "version": "2.0.0", "read_only": True}
+
+
+@app.get("/app", include_in_schema=False)
+async def web_app_redirect():
+    """`/app` -> `/app/` so relative asset URLs (./styles.css) resolve under /app/."""
+    return RedirectResponse(url=f"{WEB_APP_PREFIX}/", status_code=308)
+
+
+@app.get("/app/", include_in_schema=False)
+async def web_app_index():
+    index = web_dist_dir() / "index.html"
+    if not index.is_file():
+        return JSONResponse(
+            status_code=503,
+            content={"detail": "Web UI is not installed on this backend", "path": WEB_APP_PREFIX + "/"},
+        )
+    return _web_file_response(index)
+
+
+@app.get("/app/{asset_path:path}", include_in_schema=False)
+async def web_app_asset(asset_path: str):
+    asset = resolve_web_asset(web_dist_dir(), asset_path)
+    if asset is None:
+        # SPA fallback only for extension-less paths; never serve HTML for a missing asset.
+        if "." not in asset_path.rsplit("/", 1)[-1]:
+            index = web_dist_dir() / "index.html"
+            if index.is_file():
+                return _web_file_response(index)
+        return JSONResponse(status_code=404, content={"detail": "Not Found"})
+    return _web_file_response(asset)
 
 
 @app.get("/status", dependencies=[Depends(require_api_key)])
@@ -1133,3 +1228,10 @@ if __name__ == "__main__":
         raise SystemExit(2) from exc
 
     asyncio.run(run_listeners(app, cfg))
+
+
+# Stage 86: registered LAST so real /api/* routes (matched in registration
+# order) always win; anything else under /api/ is a JSON 404, never SPA HTML.
+@app.api_route("/api/{unknown:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"], include_in_schema=False)
+async def api_not_found(unknown: str):
+    return JSONResponse(status_code=404, content={"detail": "Not Found"})

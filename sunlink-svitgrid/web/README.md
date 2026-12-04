@@ -17,7 +17,9 @@ npm run build # dist/
 
 `npm start` використовує `python3 -m http.server`. ES-модулі не працюють через `file://`.
 
-Backend за замовчуванням: `https://sunlink.pp.ua:9443`; змінюється в UI і зберігається в `localStorage`. Допускається тільки `http(s)://host[:port]` без path/query/hash/credentials; `HTTP→ws`, `HTTPS→wss`. Поточний backend авторизації не вимагає; опційний `X-API-Key` зберігається лише в `sessionStorage` (живе до закриття вкладки) і ніколи не додається в URL. Кнопка «Очистити ключ» видаляє його з `sessionStorage` і з майбутніх REST-запитів.
+**Stage 86 — same-origin.** Production-збірка (`web/dist`) роздається самим backend за адресою `https://sunlink.pp.ua:9443/app/` (каталог `web/dist` поруч із `deye_gateway.py`, або `SUNLINK_WEB_DIST`). `/app` → 308 → `/app/`; `index.html` посилається на `./styles.css` і `./src/*.js`, тож асети резолвляться в `/app/...`. Backend за замовчуванням — **origin сторінки** (`location.origin`): REST `${origin}/api/...`, WebSocket `wss://<host>/ws`; збережений у Налаштуваннях URL має пріоритет. Невідомі `/api/*` повертають JSON 404, ніколи HTML. `file://`/opaque origin → fallback `https://sunlink.pp.ua:9443`.
+
+Backend за замовчуванням: origin сторінки (same-origin, Stage 86), інакше `https://sunlink.pp.ua:9443`; змінюється в UI і зберігається в `localStorage`. Допускається тільки `http(s)://host[:port]` без path/query/hash/credentials; `HTTP→ws`, `HTTPS→wss`. Поточний backend авторизації не вимагає; опційний `X-API-Key` зберігається лише в `sessionStorage` (живе до закриття вкладки) і ніколи не додається в URL. Кнопка «Очистити ключ» видаляє його з `sessionStorage` і з майбутніх REST-запитів.
 
 ## Backend contract (підтверджено кодом і capture-фікстурами)
 
