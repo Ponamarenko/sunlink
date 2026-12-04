@@ -1,0 +1,730 @@
+
+--- PDF page 1 ---
+/
+SUN-5K-SG02LP1-EU-AM2
+SUN-6K-SG02LP1-EU-AM2
+SUN-7.6K-SG02LP1-EU-AM2
+SUN-8K-SG02LP1-EU-AM2
+SUN-10K-SG02LP1-EU-AM3
+SUN-12K-SG02LP1-EU-AM3
+Hybrid Inverter
+User Manual
+25%
+05/28/2019  15:34:40
+8.30
+KW
+-2.00
+KW
+-3.00
+KW
+3.00
+KW
+0 12
+0 8
+0 8
+0 8
+ON
+
+
+--- PDF page 7 ---
+
+2.3 Product Features
+- Self-consump�on and feed-in to the grid. 
+- Auto restart while AC is recovering. 
+- Programmable supply priority for ba�ery or grid. 
+- Programmable mul�ple opera�on modes: On grid, oﬀ grid and UPS. 
+- Conﬁgurable ba�ery charging current/voltage based on applica�ons by LCD se�ng.
+- Conﬁgurable AC/Solar/Generator Charger priority by LCD se�ng. 
+- Compa�ble with mains voltage or generator power. 
+- Overload/over temperature/short circuit protec�on. 
+- Smart ba�ery charger design for op�mized ba�ery performance
+- With limit func�on, prevent excess power overﬂow to the grid. 
+- Suppor�ng WIFI monitoring and build-in 2 strings of MPP trackers
+- Smart three-stage charging strategy with customizable se�ngs can op�mize ba�ery performance.
+- Time of use func�on. 
+- Smart Load Func�on.
+2.4 Basic System Architecture
+The following illustra�on shows basic applica�on of this inverter.
+It also includes following devices to have a Complete running system.
+- Generator or U�lity
+- PV modules
+Consult with your system integrator for other possible system architectures depending on your 
+requirements.
+This inverter can power all kinds of appliances in home or oﬃce environment, including motor 
+type appliances such as refrigerator and air condi�oner.
+GridBackup Load
+WiFI
+GPRS
+phoneCloud services
+On-Grid Home Load
+Generator
+ATS
+Grid-connected InverterSmart LoadBattery
+Solar
+CT
+AC cable DC cable
+
+
+--- PDF page 25 ---
+
+3.12  Single phase parallel connec�on diagram
+Parallel
+Master
+Slave
+Modbus SN
+01
+A Phase
+B Phase
+C Phase
+Advanced Function
+Paral.
+Set3
+Parallel
+Master
+Slave
+Modbus SN
+02
+A Phase
+B Phase
+C Phase
+Advanced Function
+Paral.
+Set3
+Parallel
+Master
+Slave
+Modbus SN
+03
+A Phase
+B Phase
+C Phase
+Advanced Function
+Paral.
+Set3
+.BTUFSJOWFSUFS 4MBWF*OWFSUFS 4MBWF*OWFSUFS
+1BSBMMFM" 1BSBMMFM#
+*OWFSUFS
+/P
+	TMBWF
+*OWFSUFS
+/P
+	TMBWF
+*OWFSUFS
+/P
+	NBTUFS
+#BUUFSZQBDL
+æ%$
+#SFBLFS
+ç%$
+#SFBLFS
+è%$
+#SFBLFS
+(SJE
+#BDLVQ-PBE
+-
+/
+1&
+-/1&
+(SPVOE
+)PNF-PBE
+é
+ë
+î
+ï
+ì
+ê
+í
+$5
+"SSPXQPJOUJOH
+UPHSJE
+5IFQSJNBSZTJEFPGUIF$5
+OFFETUPCFDMBNQFEPOUIF
+(SJEMJWFMJOF
+*OWFSUFS
+æçè%$#SFBLFSGPSCBUUFSZ
+46/,4(&6"%$CSFBLFS
+46/,4(&6"%$CSFBLFS
+46/,4(&6"%$CSFBLFS
+46/,4(&6"%$CSFBLFS
+46/,4(&6"%$CSFBLFS
+46/,4(&6"%$CSFBLFS
+êìî"$#SFBLFSGPSHSJEQPSU
+46/,4(&6""$CSFBLFS
+46/,4(&6""$CSFBLFS
+46/,4(&6""$CSFBLFS
+46/,4(&6""$CSFBLFS
+46/,4(&6""$CSFBLFS
+46/,4(&6""$CSFBLFS
+éëí"$#SFBLFSGPSCBDLVQMPBEQPSU
+46/,4(&6""$CSFBLFS
+46/,4(&6""$CSFBLFS
+46/,4(&6""$CSFBLFS
+46/,4(&6""$CSFBLFS
+46/,4(&6""$CSFBLFS
+46/,4(&6""$CSFBLFS
+ï"$#SFBLFS
+%FQFOETPO)PNF-PBE
+-XJSF$"/ /XJSF 1&XJSF
+Note: For the parallel system, please choose the "Zero export to CT " mode.
+
+
+--- PDF page 35 ---
+
+5.6 Ba�ery Setup Menu
+07/08/2021  11:11:10     Thu
+76%
+2.00
+KW
+-1.39
+KW
+0.00
+KW
+KW
+0 7
+0 5
+0 5
+0 5
+ON
+Signal
+   on
+2.00
+Batt Mode
+Lithium
+Use Batt V
+Battery Setting
+Activate Battery Disable Float Charge
+Max A Charge
+Batt Capacity
+Max A Discharge 40A
+40A
+400Ah Batt
+Mode
+Use Batt %
+No Batt
+Ba�ery capacity: When set the "Ba� Mode" as "Use Ba� 
+%", ba�ery capacity can be used to calibrate ba�ery SOC.
+Use Ba� V: Use Ba�ery Voltage for all the se�ngs (V).
+Use Ba� %: Use Ba�ery SOC for all the se�ngs (%).
+Max. A charge/discharge: Max ba�ery charge/discharge 
+current(0-90A for 3.6kW model, 0-120A for 5kW model,
+0-135A for 6kW model, 0-190A for 7.6/8kW model, 
+0-220A for 10kW model, 0-250A for 12kW model).
+For AGM and Flooded, we recommend se�ng the max A 
+charge/discharge current as no more than ba�ery capacity 
+x 20%.
+. For Lithium, we recommend Ah ba�ery size x 50% = 
+Charge/Discharge amps.
+. For Gel, follow manufacturer'  s instruc�ons.
+No Ba�: �ck this item if no ba�ery is connected to the 
+system.  
+Ac�ve ba�ery: This feature will help recover a ba�ery that is over discharged by slowly charging from 
+the solar array or grid.
+Disable Float Charge: For the lithium ba�ery with BMS communica�on, the inverter will keep the 
+charging voltage at the current voltage when the BMS charging current requested is 0. It is used to help 
+prevent ba�ery from being overcharged. 
+Grid ChargeGen Charge
+Grid SignalGen Signal
+Gen Force 
+Battery Setting
+Start
+A
+30% 30%
+40A 40A Batt Set2
+ ①
+②
+③
+This is Ba�ery Setup page.
+Start =30%: When ba�ery SOC drop to 30%, the inverter 
+will autostart the connected generator to charge the 
+ba�ery.
+A    = 40A: The maximum charging current allowed when 
+only use generator power to charge the ba�ery.
+Gen Charge: Use the AC input power of GEN port to charge 
+the ba�ery.
+Gen Signal: When condi�ons are suﬃcient, the inverter 
+will close or open the normally open relay used to control 
+the start and stop of generator.
+Gen Force: When the generator is connected, it is forcedto start the generator without mee�ng other 
+condi�ons.
+①
+③
+Start  =30%: No use, Just for customiza�on.
+A       = 40A: The maximum charging current allowed when only use grid power to charge the ba�ery.
+Grid Charge: It's allowed to absorb AC power from the grid port to charge the ba�ery.
+Grid Signal: When a generator is connected to the grid port of hybrid inverter, this "Grid signal" can be 
+used to control the dry contact to start or stop the generator.
+This is Grid Charge, you need select. ②
+When the "GEN signal" is ac�ve, the generator 
+icon will appear on the main screen of inverter 
+LCD display.
+
+
+--- PDF page 36 ---
+
+Three stage charging strategy for lead-acid and imcompa�ble 
+lithium ba�ery. ①
+②
+This is for professional installers, you can keep it if you do not know.
+When the "Use Ba� V" or  "Use Ba� %" mode is selected, the 
+content on the "Ba� Set 3" page is shown as the ﬁgure on the le�.
+Shutdown 20%:Be valid in Oﬀ-grid mode, when ba�ery SOC/
+voltage drop to this value, then the DC/AC inverter module of 
+this inverter will be shut down and the solar power can only 
+be used to charge the ba�ery.
+Low Ba� 35%: Be valid in On-grid mode, when the "Grid 
+charge" has been checked and the set target ba�ery SOC/
+voltage on "Time of Use" page isn't less than the "Low Ba�" 
+value, the ba�ery SOC/voltage will remain above the value 
+of "Low Ba�" .
+Restart 50%: Be valid in Oﬀ-grid mode, a�er the DC/AC 
+inverter module of this inverter is shut down, the PV power 
+can only be used to charge the ba�ery. When the ba�ery 
+SOC has returned to this "Restart" value, the DC/AC inverter 
+module will restart to output AC power.
+③
+Float V 53.6V 20%
+35%
+50%
+-5
+Absorption V 57.6V
+Equalization V 57.6V
+Equalization Days
+Shutdown
+Low Batt
+Restart
+TEMPCO(mV/C/Cell)
+Batt Resistance
+30 days
+Equalization Hours 3.0 IPVST 25mOhms
+Battery Setting
+Set3
+Batt
+①
+②
+③
+Recommended ba�ery se�ngs
+Battery Type 
+AGM (or PCC) 
+Absorption Stage 
+14.2V (57.6V) 13.4V (53.6V)
+Float Stage Equalization Voltage (every 30 days 3hr )
+14.2V (57.6V)
+Gel 14.1V (56.4V) 13.5V (54.0V)
+Wet 14.7V (59.0V) 13.7V (55.0V) 14.7V (59.0V)
+Lithium Follow its BMS voltage parameters
+Lithium Mode
+Shutdown 
+Low Batt
+Restart 40%
+20%
+10%
+00
+Battery Setting
+Set3
+Batt
+Power:   1392W
+L1:   228V
+Freq:50.0Hz
+Today=0.0 KWH
+Total  =2.20 KWH
+Generator Click the generator icon on the main screen, you can 
+enter the 'Generator' detail page. The informa�on 
+contained on this page is as follows:
+(1) How much power is using from generator;
+(2) How much energy has used from generator in today 
+or in total;
+(3) The output voltage and power on each phase of 
+generator.
+When the “Lithium” mode is selected, the content on the 
+"Ba� Set 3" page is shown in the ﬁgure on the le�.
+Lithium Mode: This is the BMS communica�on protocol 
+code which can be conﬁrmed on the "Approved Ba�ery 
+list" based on the ba�ery model you are using.
+Shutdown: Be valid in Oﬀ-grid mode, ba�ery can discharge 
+to this SOC, then the DC/AC inverter module of this 
+inverter will be shut down and the solar power can only be 
+used to charge the ba�ery.
+Low Ba�: Be valid in On-grid mode, when the 'Grid charge' 
+has been checked and the set target ba�ery SOC on 'Time 
+of Use' page isn't less than the "Low Ba�" value, the 
+ba�ery SOC will remain above the value of "Low Ba�" .
+Restart: Be valid in Oﬀ-grid mode, a�er the DC/AC inverter 
+module of this inverter is shut down, the PV power can 
+only be used to charge the ba�ery. A�er the ba�ery SOC 
+has resumed to this "Restart" value, the DC/AC inverter 
+module will restart to output AC power.
+
+
+--- PDF page 37 ---
+
+5.7 System Work Mode Setup Menu
+Zero Export To Load
+Max Solar Power
+Zero Export To CT
+Max Sell Power 
+Energy pattern BattFirst LoadFirst
+System Work Mode
+Solar Sell
+Solar Sell
+8000
+8000
+Power8000
+Zero-export Power 20
+Selling First
+Work
+Mode1
+Grid Peak Shaving
+GridBackup Load On-Grid Home Load
+Battery
+Solar
+CT
+GridBackup Load On-Grid Home Load
+Battery
+Solar
+Work Mode
+Selling First: This Mode allows hybrid inverter to sell 
+back any excess power produced by the solar panels to 
+the grid. If �me of use is ac�ve, the ba�ery energy also 
+can be sold into grid. 
+The PV energy will be used to power the load and charge 
+the ba�ery, then the excess PV energy will ﬂow to grid.
+Power source priority for the load is as follows:
+1. Solar Panels.
+2. Ba�eriesčwhen the actual ba�ery SOC is higher than 
+the target SOC).
+3. Grid.
+Zero Export To Load: Hybrid inverter will only provide power to the backup load connected. The hybrid 
+inverter will neither provide power to the home load nor sell power to grid, if the "solar sell" behind is not 
+enabled.
+The built-in CT will detect current ﬂowing back to the grid, if there is, the inverter will reduce the generate 
+power to only power the backup loads, smart loads and charge the ba�ery.
+Zero Export To CT: Hybrid inverter will not only provide power to the backup load connected but also give 
+power to the home load connected. If PV power and ba�ery power is insuﬃcient, it will take grid energy 
+as supplement. The hybrid inverter will not sell power to grid, if the "solar sell" behind is not enabled. In 
+this mode, a external CT or smart meter must be installed. As to the installa�on method of the CT or smart 
+meter, please refer to the chapter 3.7 of this manual. The external CT or smart meter will detect the current 
+ﬂowing back to the grid, if there is, the inverter will reduce generate power to prevent selling power to grid.
+Solar Sell: “Solar sell” is for Zero export to load or Zero export to CT: when this item is ac�ve, the PV energy 
+will ﬁrst power the loads or charge the ba�ery, then the surplus PV energy can be sold back to grid.
+Max. sell power: Maximum power allowed to ﬂow to grid.
+Zero-export Power: This parameter will ensure the zero-export by taking from the grid some small amount 
+of energy that has been set with this value. It is recommended to set it as 20-100W to ensure the hybrid 
+inverter won' t feed power to grid.
+Energy Pa�ern: Priority of PV power usage. When "Grid charge" is enabled, the default energy pa�ern is 
+"Load First", this se�ng will be invalid.
+Ba� First: PV power is ﬁrstly used to charge the ba�ery and then used to power the load. If PV power is 
+insuﬃcient, grid will make supplement for ba�ery and load simultaneously.
+
+
+--- PDF page 38 ---
+
+Time Of Use
+Time
+System Work Mode
+Batt
+Grid
+Charge Gen
+01:00
+05:00
+09:00
+13:00
+17:00
+21:00
+5:00
+9:00
+13:00
+17:00
+21:00
+01:00
+Power
+5000
+5000
+5000
+5000
+5000
+5000
+49.0V
+50.2V
+50.9V
+51.4V
+47.1V
+49.0V
+Work
+Mode2
+Assuming that at the end of the previous �me period, the 
+actual ba�ery level reaches or approaches the target value 
+of the previous �me period.
+Time Of Use
+Time
+System Work Mode
+Batt
+Grid
+Charge Gen
+00:00
+05:00
+08:00
+10:00
+15:00
+18:00
+5:00
+8:00
+10:00
+15:00
+18:00
+00:00
+Power
+5000
+5000
+5000
+5000
+5000
+5000
+80%
+40%
+40%
+80%
+40%
+35%
+Work
+Mode2
+Load First: PV power is ﬁrstly used to power the load and then used to charge the ba�ery. If PV power is 
+insuﬃcient, grid will make supplement for ba�ery and load simultaneously.
+Max Solar Power: The maximum DC input power allowed.
+Grid Peak-shaving: When it is ac�ve, grid power will be limited within the set value. If the grid peak-shaving 
+power plus PV power plus ba�ery power cannot meet the power consump�on of the load, the grid peak-
+shaving will be invalid, and the power taken from the grid can exceed this set value.
+Mon
+System Work Mode
+Tue Wed Thu Fri Sat Sun
+Work
+Mode4
+It allows users to choose which day to execute the 
+se�ng of “Time of Use”. 
+For example, the inverter will execute the �me of use 
+page on Mon/Tue/Wed/Thu/Fri/Sat only.
+For example
+During 00:00-05:00, if ba�ery SOC is lower than 80%, it will use grid to charge the ba�ery un�l ba�ery SOC reaches 80%.
+During 05:00-08:00, if ba�ery SOC is higher than 40%, hybrid inverter will discharge the ba�ery un�l the SOC reaches 40%. At 
+the same �me, if ba�ery SOC is lower than 40%, then grid will charge the ba�ery SOC to 40%.  
+During 08:00-10:00, if ba�ery SOC is higher than 40%, hybrid inverter will discharge the ba�ery un�l the SOC reaches 40%. 
+During 10:00-15:00, If ba�ery SOC is lower than 80%, hybrid inverter will charge the ba�ery un�l the SOC reaches 80%. If the 
+PV power is suﬃcient, the ba�ery can be charged to 100%.
+During 15:00-18:00, when ba�ery SOC is higher than 40%, hybrid inverter will dischargethe ba�ery un�l the SOC reaches 40%.
+During 18:00-00:00, when ba�ery SOC is higher than 35%, hybrid inverter will dischargethe ba�ery un�l the SOC reaches 35%.
+Time of use: it is used to program when to use grid or 
+generator to charge the ba�ery, and when to discharge 
+the ba�ery to power the load. Only �ck "Time Of Use" 
+then the follow items (Grid, charge, �me, power etc.) 
+will take eﬀect.
+Note: when in selling ﬁrst mode and click �me of use, 
+the ba�ery power can be sold into grid.
+Grid charge: u�lize grid to charge the ba�ery in a �me 
+period.
+Gen charge: u�lize diesel generator to charge the ba�ery 
+in a �me period.
+Time: real �me, range of 01:00-24:00.
+Power: The maximum allowed ba�ery discharge power 
+in "Selling First" mode.
+Ba�(V or SOC %): The target value of ba�ery voltage or 
+SOC during the current �me period. If the actual SOC or 
+voltage of the ba�ery is lower than this target value, the 
+ba�ery needs to be charged. If there is a energy source 
+like solar power or grid, the ba�ery will be charged; If 
+the actual SOC or voltage of the ba�ery is higher than 
+this target value, the ba�ery can discharge, and when 
+the solar power is not enough to power the load or the 
+“Selling First ”is enabled, the ba�ery will discharge.
+
+
+--- PDF page 42 ---
+
+0O-PBE"$DPVQMF
+CT
+Battery
+Solar
+Grid
+Grid
+Backup Load
+On-Grid Home Load
+Smart Load
+0O(SJE"$DPVQMF AC cable DC cableAC cable DC cable
+CT
+Battery
+Solar
+Backup Load
+On-Grid Home Load
+Smart Load
+On-Grid Inverter
+Meter
+%%46%*/3"*-.&5&3
+7	
+"JNQL8I
+ 
+
+ 
+
+On-Grid Inverter
+Meter
+%%46%*/3"*-.&5&3
+7	
+"JNQL8I
+ 
+
+ 
+
+Ex_Meter For CT: Check this func�on when using "Zero export to CT" mode and use external smart meter 
+replace the CTs.
+A/B/C Phase: When this inverter is installed in three phase grid and measured by three phase smart meter, 
+click corresponding phase which this hybrid inverter is connected. For example, when the hybrid inverter 
+connects to A phase of grid, please click A Phase here.
+Parallel: Enable this func�on when several same model 
+hybrid inverters are connec�ng in parallel.
+Master: Select any hybrid inverter in the parallel system
+as the master inverter, and the master inverter needs to 
+manage the working mode of the parallel system.
+Slave: Set the other inverters managed by the master 
+inverter as slave inverter.
+Modbus SN: The Modbus address of each inverter, should 
+be diﬀerent
+A/B/C Phase:When forming a 3-phase system in parallel, 
+it is necessary to set which phase of the three-phase system 
+this inverter belongs to.
+Meter Select: select the corresponding meter type according to the meter installed in the system.
+Grid Side INV Meter2: When there’s a on-grid inverter AC couple at the grid or load side of hybrid inverter and 
+there’s a meter installed for the on-grid inverter, then the hybrid inverter LCD will show the on-grid inverter 
+output power on its PV icon. Please make sure the meter can communicate with the hybrid inverter successfully.
+Parallel
+Master
+Slave
+Ex_Meter For CT Meter Select
+C Phase   Grid Side INV Meter2
+00
+CHNT-3P
+Modbus SN
+Advanced Function
+Paral.
+Set3
+A Phase 0/4
+B Phase
+B Phase
+A Phase
+C Phase
+CHNT-1P
+Eastron-3P
+Eastron-1P
+ATS: It is related to the output voltage of the ATS port, and
+it is recommended to leave it unselected.
+Export power limter: It is used to setup the maximum 
+output power allowed to ﬂow to grid.
+Import power limiter:when it is ac�ve, the import power 
+from grid will be limited. its priority is lower then "grid peak 
+shaving" if the "grid peak shaving" is selected.
+Low Noise Mode: In this mode, the sound emi�ed by the 
+inverter during opera�on will be smaller.
+Low Power Mode<Low Ba�: When it's selected and ba�ery 
+SOC is less than "Low Bat" value, the self-consump�on power 
+of inverter will supply by grid and ba�ery simultaneously. If 
+unselected, the self-consump�on power of inverter will 
+supply by ba�ery.
+ATS
+Export power limiter
+ON
+8820W
+Import power limiter
+8320W
+Advanced Function
+Func
+Set4
+Low Power Mode<Low Batt
+MPPT Multi-Point Scanning
+MPPT Mul�-Point Scanning: The inverter will check whether the PV is working on its Max. power point. 
+If not, then it will adjust the voltage of MPPT to ensure the PV operates at the Max.power point.
+Low Noise Mode
+
+
+--- PDF page 49 ---
+
+IEC 61727, IEC 62116, CEI 0-21, EN 50549, NRS 097, RD 140,
+UNE 217002, OVE-Richtlinie R25, G99, G98, VDE-AR-N 4105
+IEC/EN 61000-6-1/2/3/4, IEC/EN 62109-1, IEC/EN 62109-2
+Surge Protec�on Level
+Monitor Mode
+An�-islanding protec�on 
+DC Switch
+Residual Current Detec�on
+General Data
+Grid Regula�on
+Safety EMC/Standard
+Interface 
+Opera�ng Temperature Range
+Permissible Ambient Humidity
+Permissible Al�tude
+Weight(kg)
+Cabinet size(W*H*D) [mm]
+Warranty
+Noise
+Ingress Protec�on(IP) Ra�ng 
+Inverter Topology
+Over Voltage Category
+Type of Cooling
+5 Years/10 Years
+the Warranty Period Depends the Final Installa�on Site of Inverter,
+More Info Please Refer to Warranty Policy
+TYPE II(DC), TYPE II(AC)
+GPRS/WIFI/Bluetooth/4G/LAN(op�onal)
+Communica�on Interface RS232, RS485, CAN
+Display LCD+LED
+Yes
+Yes
+DC Component Monitoring Yes
+Yes
+-40 to +60¥, >45¥ Dera�ng
+2000m
+0-100%
+Intelligent Air Cooling
+35.6
+420W×670H×233D (Excluding connectors and brackets)
+<45 dB
+IP 65
+Non-Isolated (solar), Isolated (ba�ery)
+OVC II(DC), OVC III(AC)
+Arc fault circuit interrupter (AFCI) Op�onal
+
+
+--- PDF page 50 ---
+
+Deﬁni�on of RJ45 Port Pin for BMS
+10. Appendix I
+
+/P
+@#
+#.41JO
+ @"
+ (/%@
+$"/)
+$"/-
+
+
+ (/%@
+ @"
+ @#
+BMS Port
+
+
+Deﬁni�on of RJ45 Port Pin for RS485
+
+/P
+TVOTQF@#
+341JO
+ TVOTQF@"
+ 
+
+
+
+
+ 
+ TVOTQF@"
+ TVOTQF@#
+RS485 Port
+
+
