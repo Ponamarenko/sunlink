@@ -76,3 +76,36 @@ test("Stage 86: non-http origins (file://, opaque) fall back to the public defau
   assert.equal(sameOriginBaseUrl(null), null);
   assert.equal(loadBaseUrl(null, { protocol: "file:", origin: "null" }), DEFAULT_BASE_URL);
 });
+
+test("Stage 88: browser fetch is bound to globalThis (no 'does not implement interface Window')", async () => {
+  // Emulate browser semantics: fetch is a Window method that rejects any other `this`.
+  // In a browser `window === globalThis`; fetch requires exactly that receiver.
+  const original = globalThis.fetch;
+  globalThis.fetch = function () {
+    if (this !== globalThis && this !== undefined) {
+      throw new TypeError("'fetch' called on an object that does not implement interface Window.");
+    }
+    return Promise.resolve({ ok: true, json: async () => ({ status: "ok", auth_enabled: false }) });
+  };
+  try {
+    const client = new ApiClient("https://x.example", {});
+    const health = await client.getHealth();
+    assert.equal(health.status, "ok");
+    assert.equal(health.auth_enabled, false);
+    // The stored reference must not be the raw function (raw would throw above).
+    assert.notEqual(client.fetchImpl, original === globalThis.fetch ? null : globalThis.fetch);
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
+test("Stage 88: injected fetch mock is used as-is (not rebound)", async () => {
+  let seenThis = "unset";
+  const mock = async function (url) { seenThis = this; return { ok: true, json: async () => ({ ok: true, url }) }; };
+  const client = new ApiClient("https://x.example", { fetchImpl: mock });
+  assert.equal(client.fetchImpl, mock);
+  const body = await client.getHealth();
+  assert.equal(body.ok, true);
+  // Existing tests call mocks as `this.fetchImpl(...)`, so `this` is the client; keep that contract.
+  assert.equal(seenThis, client);
+});

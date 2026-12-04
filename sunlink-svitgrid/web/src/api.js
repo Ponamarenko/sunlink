@@ -16,9 +16,14 @@ export class ApiClient {
     this.baseUrl = parseBaseUrl(baseUrl) || "";
     this.apiKey = options.apiKey || "";
     const has = (key) => Object.prototype.hasOwnProperty.call(options, key);
+    // Browser `fetch` is a method of Window and throws
+    // "'fetch' called on an object that does not implement interface Window"
+    // when invoked with any other `this` (e.g. as `this.fetchImpl(...)`).
+    // Bind it to globalThis at capture time. Node's fetch is a free function,
+    // so unit tests never caught this. Injected mocks are used as-is.
     this.fetchImpl = has("fetchImpl")
       ? options.fetchImpl
-      : (typeof fetch === "function" ? fetch : null);
+      : (typeof fetch === "function" ? fetch.bind(globalThis) : null);
     this.WebSocketImpl = has("websocketImpl")
       ? options.websocketImpl
       : (typeof WebSocket === "function" ? WebSocket : null);
