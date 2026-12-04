@@ -4,6 +4,9 @@ import {
   buildSparkline, HISTORY_PARAMETERS, historySummary,
   historyStatus, historyAxisLabels,
 } from "./history.js";
+import {
+  PARAMETER_GROUPS, GROUP_LABELS, catalogRows, filterRows,
+} from "./parameters.js";
 
 const PANELS = {
   solar: {
@@ -271,17 +274,23 @@ function diagnostics(full, quality, status, transport) {
     ${ws.detail && ws.detail !== "—" ? `<div class="alert">${esc(ws.detail)}</div>` : ""}</section>`;
 }
 
-function allParameters(full) {
-  const groups = Object.entries(full?.categories || {}).map(([cat, group]) => {
-    if (!group || typeof group !== "object") return "";
-    const rows = Object.entries(group).filter(([, v]) => v && typeof v === "object" && "normalized_value" in v)
-      .map(([name, item]) => `<tr><td>${esc(name)}</td><td>${show(numeric(item), 2)} ${esc(item.unit || "")}</td>
-        <td>${esc(item.quality || "—")}</td><td>${esc(item.origin || "—")}</td>
-        <td>${item.carried_over ? "так" : "ні"}</td><td>${esc(formatTimestamp(item.timestamp))}</td></tr>`).join("");
-    return `<section class="panel"><div class="panel-head"><h2>${esc(cat)}</h2><span class="muted">${esc(group.length ?? Object.keys(group).length)} параметрів</span></div>
-      <div class="table-scroll"><table><thead><tr><th>Параметр</th><th>Значення</th><th>Якість</th><th>Origin</th><th>Carry-over</th><th>Час</th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
-  }).join("");
-  return `<section class="panel"><h2>☷ All Parameters</h2><p class="muted">Повний snapshot — incorporates carry-over без приховування</p></section>${groups || `<div class="empty">Немає даних</div>`}`;
+function allParameters(full, state = {}) {
+  const rows = catalogRows(full);
+  const visible = filterRows(rows, state.paramQuery || "", state.paramGroup || "all");
+  const chips = `<button class="series ${state.paramGroup === "all" ? "active" : ""}" data-param-group="all">Усі (${rows.length})</button>` +
+    PARAMETER_GROUPS.map(([key, label]) =>
+      `<button class="series ${state.paramGroup === key ? "active" : ""}" data-param-group="${esc(key)}">${esc(label)}</button>`).join("");
+  const body = visible.map((row) => `<tr data-param-row="${esc(row.path)}">
+    <td><b>${esc(row.label)}</b><br><span class="muted mono">${esc(row.path)}</span></td>
+    <td data-live="param:${esc(row.path)}" data-unit="${esc(row.unit)}">${row.available ? `${show(row.value, 2)} ${esc(row.unit)}` : "Недоступно"}</td>
+    <td><span class="badge badge-${esc(row.status.tone)}">${esc(row.status.label)}</span></td>
+    <td>${esc(row.source)}</td><td>${esc(formatTimestamp(row.timestamp))}</td></tr>`).join("");
+  return `<section class="panel"><div class="panel-head"><div><h2>☷ All Parameters</h2>
+    <p class="muted">Єдиний каталог Web і Android · ${visible.length} з ${rows.length} параметрів · непідтверджені значення не показуються як реальні</p></div></div>
+    <label class="param-search">Пошук<input id="param-query" type="search" placeholder="Назва, ідентифікатор, одиниця" value="${esc(state.paramQuery || "")}"></label>
+    <div class="series-picker" role="group" aria-label="Категорія параметрів">${chips}</div>
+    <div class="table-scroll"><table><thead><tr><th>Параметр</th><th>Значення</th><th>Статус</th><th>Джерело</th><th>Оновлено</th></tr></thead>
+      <tbody>${body || `<tr><td colspan="5" class="muted">Параметрів не знайдено</td></tr>`}</tbody></table></div></section>`;
 }
 
 export class Dashboard {
@@ -292,7 +301,7 @@ export class Dashboard {
       transport: { state: "connecting" },
       tab: "overview", error: null, period: "24h",
       historyParameter: "pv_total_power", baseUrl: options.baseUrl || "",
-      apiKey: "",
+      apiKey: "", paramQuery: "", paramGroup: "all",
     };
     this.onPeriodChange = options.onPeriodChange || (() => {});
     this.onHistoryParameterChange = options.onHistoryParameterChange || (() => {});
@@ -306,7 +315,7 @@ export class Dashboard {
     const previous = this.state;
     this.state = { ...this.state, ...patch };
     // Structural changes: tab, history series/period, error, connection state.
-    const structural = ["tab", "history", "historyError", "period", "historyParameter", "error", "transport", "baseUrl", "quality"]
+    const structural = ["tab", "history", "historyError", "period", "historyParameter", "error", "transport", "baseUrl", "quality", "paramGroup"]
       .some((key) => Object.prototype.hasOwnProperty.call(patch, key) && patch[key] !== previous[key]);
     if (structural) this.render();
     else this.updateLive();
@@ -340,6 +349,19 @@ export class Dashboard {
       const soc = Math.max(0, Math.min(100, Number(numeric(field(full, "battery.soc"))) || 0));
       ring.style.setProperty("--soc", `${soc * 3.6}deg`);
     }
+    // All Parameters rows: same catalog semantics, updated in place on WS frames.
+    (this.root.querySelectorAll("[data-live^='param:']") || []).forEach((node) => {
+      const path = node.getAttribute("data-live").slice(6);
+      const row = catalogRows(full).find((r) => r.path === path);
+      if (!row) return;
+      const text = row.available ? `${show(row.value, 2)} ${row.unit}`.trim() : "Недоступно";
+      if (node.textContent !== text) node.textContent = text;
+      const badge = node.parentElement?.querySelector(".badge");
+      if (badge && badge.textContent !== row.status.label) {
+        badge.textContent = row.status.label;
+        badge.className = `badge badge-${row.status.tone}`;
+      }
+    });
     set("hero-time", formatTimestamp(full?.timestamp));
     const badgeNode = (this.root.querySelectorAll("[data-live='status-badge']") || [])[0];
     if (badgeNode && badgeNode.textContent !== status.label) {
@@ -366,7 +388,7 @@ export class Dashboard {
       ${metricCard("Заряд батареї", field(full, "battery.daily_charge_energy"), "kWh", 1, "battery", "battery.daily_charge_energy")}</section>`;
     else if (tab === "analytics") content = analytics(full, quality);
     else if (tab === "diagnostics") content = diagnostics(full, quality, status, transport);
-    else if (tab === "parameters") content = allParameters(full);
+    else if (tab === "parameters") content = allParameters(full, this.state);
     else content = panel(full, tab);
 
     this.root.innerHTML = `<a class="skip-link" href="#tab-panel">Перейти до даних</a>
@@ -409,6 +431,18 @@ export class Dashboard {
         this.setState({ historyParameter: button.dataset.series });
         this.onHistoryParameterChange(button.dataset.series);
       }));
+    this.root.querySelectorAll("[data-param-group]").forEach((button) =>
+      button.addEventListener("click", () => this.setState({ paramGroup: button.dataset.paramGroup })));
+    this.root.querySelector("#param-query")?.addEventListener("input", (event) => {
+      const needle = event.target.value;
+      this.state = { ...this.state, paramQuery: needle };
+      // Filter in place: no DOM rebuild while typing.
+      this.root.querySelectorAll("[data-param-row]").forEach((tr) => {
+        const row = catalogRows(this.state.full).find((r) => r.path === tr.dataset.paramRow);
+        const visible = filterRows([row], needle, this.state.paramGroup).length > 0;
+        tr.hidden = !visible;
+      });
+    });
     this.root.querySelector("[data-action='export-csv']")?.addEventListener("click", () =>
       this.onExportCsv(this.state.history, this.state.historyParameter, this.state.period));
     const dialog = this.root.querySelector("#settings-dialog");

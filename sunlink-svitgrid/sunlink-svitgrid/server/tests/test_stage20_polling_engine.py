@@ -27,6 +27,7 @@ from modbus.modbus_tcp_transport import (  # noqa: E402
     ModbusTransportError,
     ModbusExceptionResponse,
     ModbusInvalidResponse,
+    StaleReplyError,
     ModbusTimeout,
     ModbusTcpTransport,
 )
@@ -118,9 +119,41 @@ class TestModbusTcpTransport(unittest.TestCase):
             transport.read_holding_registers(184, 1, 1).registers, (99,)
         )
 
-    def test_wrong_transaction_id(self):
-        with self.assertRaises(ModbusInvalidResponse):
-            self._read(fc03_response(tid=99))
+    def test_wrong_transaction_id_is_stale_and_retried_once(self):
+        # Two consecutive stale replies (e.g. Ebyte buffered response from a
+        # previous timed-out request) -> bounded retry is exhausted, error kept.
+        transport, _ = make_transport(
+            FakeSocket([fc03_response(tid=99)]),
+            FakeSocket([fc03_response(tid=98)]),
+        )
+        with self.assertRaises(StaleReplyError):
+            transport.read_holding_registers(184, 1, 1)
+        s = transport.stats()
+        self.assertEqual(s["stale_reply_discards"], 2)
+        self.assertEqual(s["stale_reply_retries"], 1)
+        self.assertEqual(s["stale_reply_recovered"], 0)
+
+    def test_stale_single_register_reply_on_block_read_is_recovered(self):
+        # byte count 2 instead of 14: a stale reply to a previous single-register
+        # read. A fresh connection + fresh TID returns the correct block.
+        stale = fc03_response(tid=77, registers=(99,))  # byte count = 2
+        good = fc03_response(tid=2, registers=tuple(range(7)))
+        transport, _ = make_transport(FakeSocket([stale]), FakeSocket([good]))
+        result = transport.read_holding_registers(186, 7, 1)
+        self.assertEqual(result.registers, tuple(range(7)))
+        self.assertEqual(result.transaction_id, 2)
+        s = transport.stats()
+        self.assertEqual(s["stale_reply_discards"], 1)
+        self.assertEqual(s["stale_reply_retries"], 1)
+        self.assertEqual(s["stale_reply_recovered"], 1)
+        self.assertEqual(s["requests"], 2)
+
+    def test_timeout_is_never_retried(self):
+        transport, _ = make_transport(FakeSocket([b""], timeout=True))
+        with self.assertRaises(ModbusTimeout):
+            transport.read_holding_registers(184, 1, 1)
+        self.assertEqual(transport.stats()["requests"], 1)
+        self.assertEqual(transport.stats()["stale_reply_retries"], 0)
 
     def test_wrong_unit_id(self):
         with self.assertRaises(ModbusInvalidResponse):
@@ -147,15 +180,22 @@ class TestModbusTcpTransport(unittest.TestCase):
 
     def test_wrong_byte_count(self):
         response = bytearray(fc03_response(registers=(99,)))
-        response[8] = 4  # byte count != 2
-        with self.assertRaises(ModbusInvalidResponse):
-            self._read(bytes(response))
+        response[8] = 4  # byte count != 2 — stale single-register reply
+        transport, _ = make_transport(
+            FakeSocket([bytes(response)]), FakeSocket([bytes(response)])
+        )
+        with self.assertRaises(StaleReplyError):
+            transport.read_holding_registers(184, 1, 1)
+        self.assertEqual(transport.stats()["stale_reply_discards"], 2)
 
     def test_wrong_register_count(self):
         response = bytearray(fc03_response(registers=(99,)))
         response[8] = 4  # заявляет 2 регистра, но данных на 1
-        with self.assertRaises(ModbusInvalidResponse):
-            self._read(bytes(response))
+        transport, _ = make_transport(
+            FakeSocket([bytes(response)]), FakeSocket([bytes(response)])
+        )
+        with self.assertRaises(StaleReplyError):
+            transport.read_holding_registers(184, 1, 1)
 
     def test_timeout(self):
         fake = FakeSocket([], timeout=True)

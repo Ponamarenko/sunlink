@@ -195,3 +195,8 @@ dialog input { display: block; width: 100%; margin-top: 7px; padding: 11px 13px;
   th, td { padding: 8px 7px; font-size: 12px; }
   .header-status { gap: 8px; }
 }
+
+/* Stage 91: All Parameters catalog */
+.param-search { display: block; color: var(--muted); font-size: 12px; margin: 4px 0 12px; }
+.param-search input { display: block; width: min(420px, 100%); margin-top: 6px; padding: 10px 13px; border-radius: 10px; border: 1px solid var(--border); background: rgba(7, 11, 20, .7); color: var(--text); font: inherit; }
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; }

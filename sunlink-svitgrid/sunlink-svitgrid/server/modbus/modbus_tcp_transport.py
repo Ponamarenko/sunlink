@@ -50,6 +50,15 @@ class ModbusExceptionResponse(ModbusTransportError):
         )
 
 
+class StaleReplyError(ModbusInvalidResponse):
+    """Ответ от предыдущего (уже timeout-нутого) запроса Ebyte-адаптера.
+
+    Наблюдалось на production: transaction id от более раннего запроса и/или
+    byte count одиночного регистра (2) вместо ожидаемого блока (4/14). Это
+    НЕ валидный ответ на текущий запрос — данные из него брать нельзя.
+    """
+
+
 @dataclass(frozen=True)
 class Fc03Response:
     transaction_id: int
@@ -82,7 +91,14 @@ def _recv_exact(sock: socket.socket, count: int, timeout: float) -> bytes:
 
 
 class ModbusTcpTransport:
-    """Только FC03, один запрос = одно соединение, без retry."""
+    """Только FC03, один запрос = одно соединение.
+
+    Один bounded retry допущен только для явно распознанного «устаревшего»
+    ответа Ebyte (несовпадение transaction id / byte count одиночного
+    регистра). Повторы при timeout/disconnect/protocol error не выполняются.
+    """
+
+    STALE_REPLY_RETRIES = 1
 
     def __init__(
         self,
@@ -99,6 +115,18 @@ class ModbusTcpTransport:
         self.max_response_bytes = max_response_bytes
         self._next_tid = 1
         self.request_count = 0
+        # Honest diagnostics: a discarded stale reply is never silently hidden.
+        self.stale_reply_discards = 0
+        self.stale_reply_retries = 0
+        self.stale_reply_recovered = 0
+
+    def stats(self) -> dict:
+        return {
+            "requests": self.request_count,
+            "stale_reply_discards": self.stale_reply_discards,
+            "stale_reply_retries": self.stale_reply_retries,
+            "stale_reply_recovered": self.stale_reply_recovered,
+        }
 
     def _transaction_id(self) -> int:
         tid = self._next_tid
@@ -108,7 +136,7 @@ class ModbusTcpTransport:
     def read_holding_registers(
         self, address: int, count: int = 1, unit_id: int = 1
     ) -> Fc03Response:
-        """Один FC03-запрос. Никаких повторов при ошибке."""
+        """Один FC03-запрос; один повтор только для stale-reply Ebyte."""
         if not 0 <= address <= 0xFFFF:
             raise ModbusInvalidResponse(f"address {address} out of range")
         if not 1 <= count <= MAX_QUANTITY:
@@ -116,6 +144,25 @@ class ModbusTcpTransport:
         if not 1 <= unit_id <= 247:
             raise ModbusInvalidResponse(f"unit id {unit_id} out of range")
 
+        for attempt in range(self.STALE_REPLY_RETRIES + 1):
+            try:
+                response = self._read_once(address, count, unit_id)
+                if attempt > 0:
+                    self.stale_reply_recovered += 1
+                return response
+            except StaleReplyError:
+                self.stale_reply_discards += 1
+                if attempt >= self.STALE_REPLY_RETRIES:
+                    raise
+                # Fresh connection + fresh transaction id: the buffered reply
+                # from the previous timed-out request cannot match it.
+                self.stale_reply_retries += 1
+
+        raise ModbusInvalidResponse("unreachable")  # pragma: no cover
+
+    def _read_once(
+        self, address: int, count: int, unit_id: int
+    ) -> Fc03Response:
         tid = self._transaction_id()
         pdu = struct.pack(">BHH", FC_READ_HOLDING_REGISTERS, address, count)
         mbap = struct.pack(">HHHB", tid, 0x0000, len(pdu) + 1, unit_id)
@@ -140,7 +187,7 @@ class ModbusTcpTransport:
             response_hex = binascii.hexlify(response).decode().upper()
 
             if r_tid != tid:
-                raise ModbusInvalidResponse(f"transaction id {r_tid} != {tid}")
+                raise StaleReplyError(f"transaction id {r_tid} != {tid}")
             if r_unit != unit_id:
                 raise ModbusInvalidResponse(f"unit id {r_unit} != {unit_id}")
             if not body:
@@ -155,7 +202,7 @@ class ModbusTcpTransport:
                 raise ModbusInvalidResponse("missing byte count")
             byte_count = body[1]
             if byte_count != 2 * count:
-                raise ModbusInvalidResponse(
+                raise StaleReplyError(
                     f"byte count {byte_count} != {2 * count}"
                 )
             if len(body) != 2 + byte_count:
@@ -192,6 +239,7 @@ __all__ = [
     "ModbusTimeout",
     "ModbusDisconnect",
     "ModbusInvalidResponse",
+    "StaleReplyError",
     "ModbusExceptionResponse",
     "FC_READ_HOLDING_REGISTERS",
 ]
