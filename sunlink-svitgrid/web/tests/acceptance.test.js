@@ -125,3 +125,49 @@ test("acceptance: CSV and responsive/keyboard affordances exist", () => {
   assert.match(css, /@media \(max-width: 720px\)/);
   assert.match(css, /prefers-reduced-motion/);
 });
+
+test("Stage 89: premium dashboard has all sections and honest flow wording", () => {
+  const root = fakeRoot();
+  const dashboard = new Dashboard(root, { baseUrl: "https://sunlink.pp.ua:9443" });
+  dashboard.setState({ full: restFull, quality: { stale: false, cycles: 2 } });
+  const html = root.innerHTML;
+  for (const section of ["Energy Flow", "Analytics", "Diagnostics", "All Parameters", "Daily Energy", "SOC батареї"]) {
+    assert.match(html, new RegExp(section.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")), section);
+  }
+  assert.match(html, /напрямок не підтверджено/i);
+  assert.match(html, /data-soc-ring/);
+  assert.match(html, /data-live="hero-pv"/);
+});
+
+test("Stage 89: WS live update does not rebuild the whole DOM", () => {
+  const root = fakeRoot();
+  let renders = 0;
+  let html = "";
+  Object.defineProperty(root, "innerHTML", {
+    get() { return html; },
+    set(v) { html = v; renders += 1; },
+    configurable: true,
+  });
+  const dashboard = new Dashboard(root, {});
+  dashboard.setState({ full: restFull, quality: { stale: false } });
+  const baseline = renders;
+  // A full snapshot refresh (what every WS frame does) must not re-render the shell.
+  dashboard.setState({ full: { ...restFull, sequence: 4 } });
+  dashboard.setState({ full: { ...restFull, sequence: 5 } });
+  assert.equal(renders, baseline, "full DOM was rebuilt on a live WS frame");
+  // Changing tab is structural and must re-render.
+  dashboard.setState({ tab: "solar" });
+  assert.equal(renders, baseline + 1);
+});
+
+test("Stage 89: premium palette and responsive rules are present", () => {
+  const css = readFileSync(new URL("../styles.css", import.meta.url), "utf8");
+  for (const token of ["#070B14", "#0F1726", "#24324D", "#F8FAFC", "#94A3B8", "#F5B942", "#10B981", "#3B82F6", "#F59E0B"]) {
+    assert.ok(css.includes(token), `missing palette token ${token}`);
+  }
+  assert.match(css, /@media \(max-width: 720px\)/);
+  assert.match(css, /@media \(max-width: 900px\)/);
+  assert.match(css, /prefers-reduced-motion/);
+  const api = readFileSync(new URL("../src/api.js", import.meta.url), "utf8");
+  assert.match(api, /fetch\.bind\(globalThis\)/, "Stage 88 fix was lost");
+});
