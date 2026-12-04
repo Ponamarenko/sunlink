@@ -137,6 +137,9 @@ class DeyePollingService(TelemetrySource):
         self._max_backoff = max(self._backoff, max_backoff)
         self._current_backoff = self._backoff
         self._registered = False
+        # Stage 95: diagnostic session is attached explicitly, never automatic.
+        # It reuses THIS client and THIS cycle lock — no second Modbus owner.
+        self._am3_diagnostics = None
         # Stage 42: очередь дополнительных FC03-заданий в том же цикле/transport'е.
         self._extended_queue = extended_queue
         self._extended_enabled = extended_queue is not None
@@ -231,6 +234,23 @@ class DeyePollingService(TelemetrySource):
             "errors": [],
             "dry_run": dry_run,
         }
+
+    def attach_am3_diagnostics(self):
+        """Attach the read-only AM3 session to the EXISTING client/lock.
+
+        The session stays disabled until an explicit local owner_action calls
+        `enable()`. Polling schedule and extended jobs are untouched.
+        """
+        from modbus.am3_diagnostics import DiagnosticSession
+
+        if self._am3_diagnostics is not None:
+            raise RuntimeError("AM3 diagnostics already attached")
+        self._am3_diagnostics = DiagnosticSession(self._client, self._cycle_lock)
+        return self._am3_diagnostics
+
+    @property
+    def am3_diagnostics(self):
+        return self._am3_diagnostics
 
     def set_battery_voltage_enabled(self, enabled: bool) -> None:
         """Stage 75: merged FC03 183-184 inside the existing active cycle."""
