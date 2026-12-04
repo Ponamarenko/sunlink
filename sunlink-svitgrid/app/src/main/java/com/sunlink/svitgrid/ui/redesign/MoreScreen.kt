@@ -18,6 +18,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.ElectricalServices
@@ -86,6 +87,12 @@ private fun MoreScreenContent(currentRoute: String, onNavigate: (String) -> Unit
             label = "Усі параметри",
             subtitle = "Повний перелік регістрів",
             icon = Icons.Default.ListAlt
+        ),
+        MoreItem(
+            route = "control",
+            label = "Control",
+            subtitle = "Команди: лише перегляд, запис заборонений",
+            icon = Icons.Default.Build
         )
     )
 

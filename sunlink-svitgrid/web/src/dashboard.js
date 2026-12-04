@@ -7,6 +7,9 @@ import {
 import {
   PARAMETER_GROUPS, GROUP_LABELS, catalogRows, filterRows,
 } from "./parameters.js";
+import {
+  CONTROL_CAPABILITIES, CONTROL_CONFIDENCE_LEVELS, confidenceCounts,
+} from "./control.js";
 
 const PANELS = {
   solar: {
@@ -56,6 +59,7 @@ const TABS = [
   ["overview", "Огляд"], ["flow", "Energy Flow"], ["solar", "Solar"], ["battery", "Battery"],
   ["grid", "Grid"], ["load", "Load"], ["analytics", "Analytics"],
   ["diagnostics", "Diagnostics"], ["parameters", "All Parameters"],
+  ["control", "Control"],
 ];
 
 export function escapeHtml(value) {
@@ -293,6 +297,27 @@ function allParameters(full, state = {}) {
       <tbody>${body || `<tr><td colspan="5" class="muted">Параметрів не знайдено</td></tr>`}</tbody></table></div></section>`;
 }
 
+function controlPanel() {
+  const counts = confidenceCounts();
+  const rows = CONTROL_CAPABILITIES.map((cap) => `<tr>
+    <td><b>${esc(cap.name)}</b><br><span class="muted mono">${esc(cap.id)}</span></td>
+    <td class="mono">${cap.address}</td><td class="mono">FC0${cap.fc}</td>
+    <td class="mono">${esc(cap.type)}</td><td class="mono">${esc(cap.unit)}</td>
+    <td class="mono">${cap.scale}</td><td class="mono">${cap.min}–${cap.max}</td>
+    <td><span class="badge badge-${cap.confidence === "CONFLICT" || cap.confidence === "UNKNOWN" ? "bad" : "warn"}">${esc(cap.confidence)}</span></td>
+    <td><span class="badge badge-${cap.risk === "critical" ? "bad" : "warn"}">${esc(cap.risk)}</span></td>
+    <td class="muted">${esc(cap.note)}</td></tr>`).join("");
+  const summary = CONTROL_CONFIDENCE_LEVELS.map((level) =>
+    `<div class="diag-item"><span>${esc(level)}</span><b>${counts[level]}</b></div>`).join("");
+  return `<section class="panel"><div class="panel-head"><div><h2>◈ Control — режим перегляду</h2>
+    <p class="muted">Команди запису не існують у SunLink. FC06/FC16 нижче — лише цільові функції каталогу, а не доступні дії.</p></div>
+    <div class="badge badge-bad">Запис заборонено</div></div>
+    <div class="alert warn">Жодна команда не підтверджена для SUN-12K-SG02LP1-EU-AM3. Сімейна карта не є підтвердженням моделі. Кнопок виконання навмисно немає.</div>
+    <div class="diag-grid">${summary}</div>
+    <div class="table-scroll"><table><thead><tr><th>Команда</th><th>Адреса</th><th>FC</th><th>Тип</th><th>Од.</th><th>Масштаб</th><th>Діапазон</th><th>Підтвердження</th><th>Ризик</th><th>Примітка</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <p class="muted">SOC@256 vs Power@256 / SOC@268 — конфлікт адресації не може бути вирішений без фізичної перевірки на цій моделі.</p></section>`;
+}
+
 export class Dashboard {
   constructor(root, options = {}) {
     this.root = root;
@@ -386,6 +411,7 @@ export class Dashboard {
       ${metricCard("Імпорт за добу", field(full, "grid.import_energy"), "kWh", 1, "grid", "grid.import_energy")}
       ${metricCard("Експорт за добу", field(full, "grid.export_energy"), "kWh", 1, "grid", "grid.export_energy")}
       ${metricCard("Заряд батареї", field(full, "battery.daily_charge_energy"), "kWh", 1, "battery", "battery.daily_charge_energy")}</section>`;
+    else if (tab === "control") content = controlPanel();
     else if (tab === "analytics") content = analytics(full, quality);
     else if (tab === "diagnostics") content = diagnostics(full, quality, status, transport);
     else if (tab === "parameters") content = allParameters(full, this.state);

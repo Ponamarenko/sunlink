@@ -146,6 +146,7 @@ fun SvitGridApp(repository: DataRepository = DataRepository(RetrofitClient.getAp
             // Корисні додаткові розділи — доступні лише з More.
             composable("inverter-details") { com.sunlink.svitgrid.ui.redesign.InverterDetailsScreen(vm = viewModel, onNavigate = { go(it) }) }
             composable("all-parameters") { com.sunlink.svitgrid.ui.redesign.AllParametersScreen(vm = viewModel) }
+            composable("control") { com.sunlink.svitgrid.ui.redesign.ControlScreen() }
             // Debug — тільки для debug-збірки; у release deep link безпечно веде в Settings.
             composable("debug") {
                 if (BuildConfig.DEBUG) DebugScreen()

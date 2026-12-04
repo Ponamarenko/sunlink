@@ -57,6 +57,7 @@ from api_auth import (
     parse_cors_origins, cors_config, CORS_ORIGINS_ENV,
     WS_TICKET_PREFIX,
 )
+from control_capability import CONTROL_SERVICE, CONTROL_ALLOWLIST
 
 # Настройка логирования
 logging.basicConfig(
@@ -1164,6 +1165,29 @@ async def shutdown_event():
     _repository.close()
 
 
+# Stage 93: read-only control capability API. There is deliberately NO route
+# that executes a command (no POST/PUT/DELETE /api/control/*).
+@app.get("/api/control/capabilities", dependencies=[Depends(require_api_key)])
+async def control_capabilities():
+    return {
+        "capabilities": CONTROL_SERVICE.capabilities(),
+        "confidence_counts": CONTROL_SERVICE.confidence_counts(),
+        "allowlist_size": len(CONTROL_ALLOWLIST),
+        "writes_enabled": False,
+    }
+
+
+@app.get("/api/control/audit", dependencies=[Depends(require_api_key)])
+async def control_audit():
+    return {"entries": CONTROL_SERVICE.audit(), "writes_enabled": False}
+
+
+# Stage 86: registered LAST so real /api/* routes (matched in registration
+# order) always win; anything else under /api/ is a JSON 404, never SPA HTML.
+@app.api_route("/api/{unknown:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"], include_in_schema=False)
+async def api_not_found(unknown: str):
+    return JSONResponse(status_code=404, content={"detail": "Not Found"})
+
 if __name__ == "__main__":
     # Stage 25B.1: один FastAPI app, два listener (HTTP 8800 + HTTPS 9443).
     # TLS завершается в Uvicorn; Reverse Proxy не используется.
@@ -1230,8 +1254,3 @@ if __name__ == "__main__":
     asyncio.run(run_listeners(app, cfg))
 
 
-# Stage 86: registered LAST so real /api/* routes (matched in registration
-# order) always win; anything else under /api/ is a JSON 404, never SPA HTML.
-@app.api_route("/api/{unknown:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"], include_in_schema=False)
-async def api_not_found(unknown: str):
-    return JSONResponse(status_code=404, content={"detail": "Not Found"})
