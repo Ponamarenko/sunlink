@@ -14,7 +14,7 @@
 ## 2. Backup (до изменений)
 
 Созданы `2026-12-04 09:35:59 EET`, уникальная метка `20261204093559`:
-- `/opt/sunlink/backend-stage25b1.stage92-bak-20261204093559` — 69 `.py`, `cmp`transport/idential;
+- `/opt/sunlink/backend-stage25b1.stage92-bak-20261204093559` — 69 `.py`, `cmp` транспорта идентичен;
 - `/opt/sunlink/backend-stage25b1/web/dist.stage92-bak-20261204093559` — 9 файлов, SHA256 совпали с исходным dist;
 - `/etc/sunlink/sunlink-https.env.stage92-bak-20261204093559` — 0600, `cmp` идентичен.
 
@@ -50,7 +50,7 @@
 
 - Сразу после рестарта зафиксировано **2 события** (`error_count 2`, не растёт): `reg 108/96/70: connection closed before response`. Это `ModbusDisconnect` при переподключении Ebyte после остановки старого процесса; транспорт **не ретраит** disconnect — к изменённому retry отношения не имеет.
 - `last_error` с тех пор не менялся; к 13-му циклу `failed_cycles 0`, `cooldown_active=false` у всех блоков, все блоки снова успешны.
-- Stale-reply счётчики (`stale_reply_discards/retries/recovered`) являются атрибутами транспорта и **не выставлены в REST**; на живом процессе они недоступны без изменения backend. Проверены на production venv синтетическими ответами (§4): 1 discard / 1 retry / 1 recovery, а также сохранение ошибки при двух stale подряд. Прошлые production-симптомы (`_transaction id 1578 != 1767_`, `byte count 2 != 14`) теперь обрабатываются jednim повтором, а не отравляют snapshot.
+- Stale-reply счётчики (`stale_reply_discards/retries/recovered`) являются атрибутами транспорта и **не выставлены в REST**; на живом процессе они недоступны без изменения backend. Проверены на production venv синтетическими ответами (§4): 1 discard / 1 retry / 1 recovery, а также сохранение ошибки при двух stale подряд. Прошлые production-симптомы (`_transaction id 1578 != 1767_`, `byte count 2 != 14`) теперь обрабатываются одним повтором, а не отравляют snapshot.
 - Дублирующих запросов нет: `attempts` блоков 108/96/70 = 9 при `cycles = 13` (≤ циклов, часть циклов пропущена cooldown'ом после disconnect), у блока 186 `attempts = cycles = 13`. Нагрузка на Modbus не выросла; второй клиент/poller не создавался.
 
 ## 8. Android
