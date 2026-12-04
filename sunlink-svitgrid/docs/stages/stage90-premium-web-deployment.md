@@ -16,7 +16,7 @@ Production: `https://sunlink.pp.ua:9443/app/`, web root `/opt/sunlink/backend-st
 
 ## 2. Backup
 
-`/opt/sunlink/backend-stage25b1/web/dist.stage90-bak-20261204090042` — `cp -a`, 9 файлов. SHA256 backup面前的 9 файлов полностью совпали с исходным dist. Backup не удалялся, лежит на сервере.
+`/opt/sunlink/backend-stage25b1/web/dist.stage90-bak-20261204090042` — `cp -a`, 9 файлов. SHA256 всех 9 файлов backup полностью совпали с исходным dist. Backup не удалялся, лежит на сервере.
 
 ## 3. Публикация и сверка
 
